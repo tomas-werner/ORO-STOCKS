@@ -5,6 +5,7 @@ export default function Page() {
   return (
     <Client
       demo={localDemo()}
+      persistent={localDemo() && process.env.ORO_PERSIST === '1'}
       configured={
         !!(
           process.env.DATABASE_URL &&

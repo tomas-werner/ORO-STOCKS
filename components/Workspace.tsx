@@ -54,10 +54,12 @@ function allowed(role: string) {
 export default function Workspace({
   initial,
   demo = false,
+  persistent = false,
   logout,
 }: {
   initial?: Data
   demo?: boolean
+  persistent?: boolean
   logout?: () => void
 }) {
   const [data, setData] = useState<Data | undefined>(initial),
@@ -363,10 +365,14 @@ export default function Workspace({
               <div className="previewInfo">
                 <span>
                   <Info size={16} />
-                  {preview ? 'Aperçu privé' : 'Démo locale'}
+                  {preview ? 'Aperçu privé' : persistent ? 'Recette locale' : 'Démo locale'}
                 </span>
                 <small>
-                  {preview ? 'Lecture seule · Données fictives' : 'Base temporaire · Rôle simulé'}
+                  {preview
+                    ? 'Lecture seule · Données fictives'
+                    : persistent
+                      ? 'Données conservées · Rôle simulé'
+                      : 'Base temporaire · Rôle simulé'}
                 </small>
                 {demo && (
                   <select
@@ -455,7 +461,9 @@ export default function Workspace({
               <p className="mobileTag">
                 {preview
                   ? 'Aperçu privé · Données fictives en lecture seule'
-                  : 'Démo locale · Données temporaires'}
+                  : persistent
+                    ? 'Recette locale · Données conservées'
+                    : 'Démo locale · Données temporaires'}
               </p>
             )}
             <div className="pageHead">

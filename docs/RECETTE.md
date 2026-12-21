@@ -1,11 +1,12 @@
 # Recette technique du 21 décembre 2026
 
-**Résultat local** — 22 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 23 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
 | Installation et compilation | `npm ci` sur copie propre, typage et compilation de production terminés |
 | Migrations | Trois migrations appliquées. Seconde exécution sans perte |
+| Mode local persistant | Un projet ajouté est retrouvé après arrêt et redémarrage, sans doublon du stock initial. Une pièce est relue et son empreinte vérifiée. |
 | Reprise locale | Restauration physique de la base temporaire à l’arrêt. Comparaison des données et contrôle SHA-256 des fichiers fictifs conservés séparément. La restauration distante reste à tester. |
 | Contrôles de migration | Refus de deux bases ou points de connexion Neon incompatibles et d’un rôle disposant de CREATEROLE. URLs Neon simulées. |
 | Concurrence | Huit ouvertures du même lot. Un seul dossier et un acquéreur conservés |

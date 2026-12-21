@@ -4,7 +4,15 @@ import { signIn, signOut } from 'next-auth/react'
 import Workspace from './Workspace'
 import { Logo } from './context'
 import { LockKeyhole } from 'lucide-react'
-export default function Client({ demo, configured }: { demo: boolean; configured: boolean }) {
+export default function Client({
+  demo,
+  configured,
+  persistent,
+}: {
+  demo: boolean
+  configured: boolean
+  persistent: boolean
+}) {
   const [denied, setDenied] = useState(false),
     [logged, setLogged] = useState(false)
   useEffect(() => {
@@ -15,7 +23,8 @@ export default function Client({ demo, configured }: { demo: boolean; configured
         .then((s) => setLogged(!!s?.user))
         .catch(() => setDenied(true))
   }, [configured])
-  if (demo || logged) return <Workspace demo={demo} logout={() => signOut({ callbackUrl: '/' })} />
+  if (demo || logged)
+    return <Workspace persistent={persistent} demo={demo} logout={() => signOut({ callbackUrl: '/' })} />
   return (
     <main className="login">
       <div className="panel">

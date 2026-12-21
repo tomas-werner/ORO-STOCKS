@@ -1,6 +1,6 @@
 # ORO STOCKS · Fiche de livraison et de décision
 
-**Version 1.0.1 · 21 décembre 2026 · Recette locale**
+**Version 1.0.2 · 21 décembre 2026 · Recette locale**
 
 Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le logo et les couleurs actuels sont provisoires. Pour intégrer ultérieurement la charte du client, modifier le composant Logo dans `components/context.tsx`, l’icône dans `app/icon.svg`, les variables et polices dans `app/globals.css`.
 
@@ -51,7 +51,7 @@ Deux adaptations sous licence MIT sont décrites avec leurs versions dans [le co
 
 ## Étapes jusqu’à la remise
 
-1. Présenter les six espaces avec les 96 lots fictifs. Pour les écritures, exécuter le parcours décrit dans [README](../README.md) sur la base temporaire.
+1. Présenter les six espaces avec les 96 lots fictifs. Pour les écritures, exécuter le parcours décrit dans [README](../README.md) sur la base locale persistante de recette.
 2. Valider les décisions ci-dessus. Ne modifier que les points confirmés, sans ajouter de module.
 3. Effectuer un import témoin puis rapprocher les quantités, titres et montants avec le fichier source. Contrôler les droits de chacun des cinq profils.
 4. Configurer une base Neon dédiée, Google OAuth et Cloudinary privé selon [le guide](DEPLOIEMENT.md). Vérifier l’isolement entre deux sociétés, le refus d’un Gmail inconnu et l’expiration de l’accès au PDF.

@@ -2,19 +2,23 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.1 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.2 est un MVP à installer et à valider sur vos comptes de recette.
 
-**Démarrage local en trois commandes** — installer Node.js 24 et npm, puis ouvrir le dossier contenant ce fichier.
+## Installation locale durable
+
+Sous Linux, utiliser un compte ordinaire avec Node.js 24 et npm. Depuis le répertoire du projet, exécuter la commande suivante.
 
 ```sh
-npm ci
-npm test
-npm run demo
+bash demarrer-linux.sh
 ```
 
-Ouvrir [http://localhost:3000](http://localhost:3000). Sur Linux, lancer la démonstration sous un utilisateur ordinaire. Le premier lancement nécessite le téléchargement des dépendances npm. PostgreSQL 17 démarre automatiquement en local, avec un mot de passe aléatoire et un port libre. Le sélecteur en bas à gauche permet de simuler les cinq métiers. Les comptes Gmail sont fictifs et liés à des identifiants locaux. Les PDF sont générés sur place.
+Ouvrir [http://localhost:3000](http://localhost:3000). Le premier démarrage installe les dépendances. Les démarrages suivants retrouvent la base et les PDF du même compte système. Le lancement manuel équivalent est `npm ci` puis `npm run local`. Arrêter le serveur avec Ctrl+C et attendre sa fermeture avant un nouveau démarrage.
 
-**Attention.** Le mode de démonstration est éphémère. Son arrêt supprime ses données et ses fichiers de test. Utiliser uniquement des informations fictives. Pour des données durables, suivre le [guide de déploiement](docs/DEPLOIEMENT.md).
+**Ce mode est destiné à la recette avec données fictives.** Les cinq profils sont simulés sur le poste, sans Google ni Cloudinary. Ne pas exposer ce serveur sur Internet ni sur le réseau local et ne pas y saisir de dossiers réels. Les URL de base sont générées pour PostgreSQL local. Le serveur de production conserve son contrôle Google et ne permet pas la simulation des rôles.
+
+Sauvegarder le dossier complet `~/.oro-stocks/recette-v1` après arrêt du serveur, sur un support privé protégé. Il contient PostgreSQL 17, ses identifiants locaux et les PDF. Pour restaurer sur une plateforme identique, arrêter le serveur, déplacer le dossier existant en lieu sûr puis remettre la copie à son emplacement d’origine avec les droits du propriétaire. Ne jamais archiver ce dossier dans Git. Une seule instance par compte et par répertoire de données.
+
+Pour une session jetable distincte, utiliser `npm run demo`. Pour l’exploitation avec les comptes réels, suivre le [guide de déploiement](docs/DEPLOIEMENT.md).
 
 La visite en lecture seule présente 96 lots, 36 dossiers et 4 programmes fictifs. Lancer `npm run build:preview` pour produire la visite dans `.local/visite`. Le dépôt de PDF, les écritures et les exports Excel sont disponibles dans l’application Next.js.
 

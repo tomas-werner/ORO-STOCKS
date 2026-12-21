@@ -1,15 +1,22 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { temporaryDatabase } from './local'
+import { durableDatabase, temporaryDatabase } from './local'
 import { seed } from './fixtures'
-const pg = await temporaryDatabase()
+const durable = process.argv.includes('--durable')
+if (durable && process.platform !== 'win32') process.umask(0o077)
+const pg = durable ? await durableDatabase() : await temporaryDatabase()
 try {
-  await seed(pg.directory)
+  if (pg.empty) await seed(pg.directory)
   const port = Number(process.env.PORT || 3000)
   const origin = new URL(process.env.PS_DEMO_ORIGIN || 'http://localhost:' + port)
   if (!['127.0.0.1', 'localhost'].includes(origin.hostname))
     throw Error('La démonstration est locale uniquement')
-  console.log('Démonstration éphémère, données fictives. Ouvrir ' + origin.origin)
+  console.log(
+    durable
+      ? 'Recette locale persistante • données fictives • ' + pg.directory
+      : 'Démonstration éphémère, données fictives.',
+  )
+  console.log('Ouvrir ' + origin.origin)
   const child = spawn(
     process.execPath,
     [
@@ -29,6 +36,7 @@ try {
         NEXTAUTH_URL: origin.origin,
         AUTH_SECRET: randomBytes(48).toString('hex'),
         PS_DEMO: '1',
+        ORO_PERSIST: durable ? '1' : '0',
         PS_DEMO_FILES: pg.directory,
         REALTIME_URL: process.env.DATABASE_URL,
         DIRECT_URL: '',

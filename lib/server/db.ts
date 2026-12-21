@@ -6,13 +6,25 @@ import { Fault, check } from '../shared'
 const globalPg = globalThis as typeof globalThis & { promoPool?: pg.Pool }
 export function db() {
   if (!process.env.DATABASE_URL) throw new Fault('Connexion PostgreSQL à configurer', 503)
-  const pool = (globalPg.promoPool ??= new pg.Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: Number(process.env.PG_POOL_SIZE || 5),
-    connectionTimeoutMillis: 10000,
-    idleTimeoutMillis: 15000,
-  }))
-  return drizzle(pool)
+  if (!globalPg.promoPool) {
+    const pool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: Number(process.env.PG_POOL_SIZE || 5),
+      connectionTimeoutMillis: 10000,
+      idleTimeoutMillis: 15000,
+    })
+    // pg retire les connexions inactives interrompues. Ne jamais journaliser le client ni son URL.
+    pool.on('error', (err) => {
+      const code = (err as { code?: string }).code
+      if (code === '57P01' && process.env.PS_DEMO === '1') return
+      console.warn(
+        'Connexion PostgreSQL inactive interrompue',
+        code && /^[A-Z0-9_]{2,24}$/.test(code) ? code : 'inconnu',
+      )
+    })
+    globalPg.promoPool = pool
+  }
+  return drizzle(globalPg.promoPool)
 }
 export async function closePool() {
   await globalPg.promoPool?.end()
