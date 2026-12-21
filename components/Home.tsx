@@ -1,0 +1,300 @@
+'use client'
+import {
+  Banknote,
+  ChevronRight,
+  Clock3,
+  FileCheck2,
+  FilePenLine,
+  Landmark,
+  AlarmClock,
+  ReceiptText,
+  HandCoins,
+  History,
+  Building2,
+  Check,
+} from 'lucide-react'
+import { useApp, initials } from './context'
+import { can, label, money, dateFR } from '../lib/shared'
+import { stat, totals, type Row } from '../lib/model'
+export const steps = [
+  { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#3975db', bg: '#ebf2ff' },
+  { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#ce8110', bg: '#fff3df' },
+  { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#078374', bg: '#dcf5ee' },
+  { key: 'late', title: 'Retards > 30 j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
+]
+const segments = [
+  ['AVAILABLE', 'Disponibles', '#0d9884'],
+  ['reserved', 'Réservés', '#92d5c7'],
+  ['COMPROMIS', 'Compromis', '#efb347'],
+  ['SOLD', 'Vendus', '#527cdd'],
+  ['CLOSED', 'Clôturés', '#243e61'],
+]
+export function Financial({ short = false }: { short?: boolean }) {
+  const { rows, go } = useApp()
+  const amounts = totals(rows.finance.filter((r) => r.d?.status !== 'CANCELLED'))
+  const boxes = [
+    { title: 'Solde à recouvrer', value: amounts.balance, icon: HandCoins },
+    { title: 'Fonds en séquestre', value: amounts.escrow, icon: Landmark },
+    { title: 'Fonds encaissés', value: amounts.received, icon: Banknote },
+    { title: 'TVA sur encaissements', value: amounts.vat, icon: ReceiptText },
+  ]
+  return (
+    <div className={'moneygrid ' + (short ? 'short' : '')}>
+      {boxes.slice(0, short ? 2 : 4).map(({ title, value, icon: Icon }) => (
+        <button key={title} className="panel moneybox" onClick={() => go('finance')}>
+          <div className="symbol">
+            <Icon />
+          </div>
+          <div>
+            <span>{title}</span>
+            <b>{money(value)}</b>
+          </div>
+          {short && <ChevronRight size={18} />}
+        </button>
+      ))}
+    </div>
+  )
+}
+function Trend({ list, color, day }: { list: Row[]; color: string; day: string }) {
+  const buckets = Array<number>(8).fill(0)
+  for (const r of list) {
+    const age = Math.floor((Date.parse(day) - Date.parse(r.a!.sent_at)) / 86400000)
+    if (age >= 0 && age < 56) buckets[7 - Math.floor(age / 7)]++
+  }
+  const max = Math.max(1, ...buckets)
+  return (
+    <div
+      className="minichart"
+      role="img"
+      aria-label="Envois par semaine, huit semaines"
+      title={'Envois sur les 8 dernières semaines · ' + buckets.join(' / ')}
+    >
+      {buckets.map((n, i) => (
+        <i
+          key={i}
+          style={{
+            height: (n ? 20 + (n * 80) / max : 8) + '%',
+            background: color,
+            opacity: n ? 0.49 + (0.46 * i) / 7 : 0.16,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+export function eventText(a: ReturnType<typeof useApp>['data']['audit'][number]) {
+  const d = a.details
+  const action =
+    a.action === 'EXPORT'
+      ? 'Export'
+      : a.action === 'PDF'
+        ? 'Consultation PDF'
+        : d.validated
+          ? 'Validation'
+          : a.action === 'INSERT'
+            ? 'Ajout'
+            : 'Mise à jour'
+  return [
+    action,
+    d.act ? label(String(d.act)) : label(a.entity),
+    d.label ? String(d.label) : d.status ? label(String(d.status)) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+export default function Home() {
+  const { data, role, rows, go, open, project } = useApp()
+  const late = rows.deals.filter((d) => d.late).sort((a, b) => b.age - a.age)
+  const mortgage = rows.units.filter((r) => ['REQUESTED', 'MORTGAGED'].includes(r.u.mortgage_status))
+  const count = (arr: Row[], k: string) => arr.filter((r) => stat(r.u) === k).length
+  const n = rows.units.length
+  let cursor = 0
+  const parts = segments.map(([k, name, color]) => {
+    const qty = count(rows.units, k),
+      start = cursor,
+      ratio = n ? qty / n : 0
+    cursor += ratio
+    return { k, name, color, start, qty, ratio }
+  })
+  return (
+    <div className="dashboard">
+      <div className="kpis">
+        {steps.map(({ key, title, icon: Icon, color, bg }) => {
+          const list =
+            key === 'late'
+              ? late
+              : rows.deals.filter((r) => r.state === key && r.d?.status !== 'CANCELLED')
+          return (
+            <button key={key} className="panel kpi" onClick={() => go('deals', key)}>
+              <div className="khead">
+                <div className="symbol" style={{ background: bg, color }}>
+                  <Icon />
+                </div>
+                <span>{title}</span>
+              </div>
+              <div className="kbody">
+                <strong>{list.length}</strong>
+                <span>{list.length === 1 ? 'dossier' : 'dossiers'}</span>
+                <Trend list={list} color={color} day={data.day} />
+              </div>
+            </button>
+          )
+        })}
+      </div>
+      <div className="twocol">
+        <section className="panel stock">
+          <div className="panelTop">
+            <h2>Répartition du stock</h2>
+            <button className="link" onClick={() => go('units')}>
+              Voir le stock
+            </button>
+          </div>
+          <div className="stockSummary">
+            <div className="stock-ring">
+              <svg viewBox="0 0 170 170" role="img" aria-label="Répartition par statut">
+                <circle cx="85" cy="85" r="70" fill="none" stroke="#f1f5f8" strokeWidth="19" />
+                {parts.map((p) =>
+                  p.qty ? (
+                    <circle
+                      key={p.k}
+                      cx="85"
+                      cy="85"
+                      r="70"
+                      fill="none"
+                      stroke={p.color}
+                      strokeWidth="19"
+                      pathLength="100"
+                      strokeDasharray={
+                        Math.max(0.15, p.ratio * 100 - (p.ratio === 1 ? 0 : 0.65)) + ' 100'
+                      }
+                      strokeDashoffset={-100 * p.start}
+                      transform="rotate(-90 85 85)"
+                    >
+                      <title>
+                        {p.name} · {p.qty}
+                      </title>
+                    </circle>
+                  ) : null,
+                )}
+              </svg>
+              <div>
+                <b>{n}</b>
+                <small>lots au total</small>
+              </div>
+            </div>
+            <div className="legend">
+              {parts.map((p) => (
+                <button key={p.k} onClick={() => go('units', p.k)}>
+                  <i style={{ background: p.color }} />
+                  <span>{p.name}</span>
+                  <b>{p.qty}</b>
+                  <small>
+                    {(p.ratio * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %
+                  </small>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="byProject">
+            {data.projects
+              .filter((p) => !project || project === p.id)
+              .map((p) => {
+                const list = rows.units.filter((r) => r.p.id === p.id)
+                return (
+                  <div key={p.id} title={parts.map((k) => k.name + ' ' + count(list, k.k)).join(' · ')}>
+                    <span>{p.name}</span>
+                    <div className="bar">
+                      {parts.map((k) => (
+                        <i key={k.k} style={{ flex: count(list, k.k), background: k.color }} />
+                      ))}
+                    </div>
+                    <b>{list.length}</b>
+                  </div>
+                )
+              })}
+            {!data.projects.length && <p>Créez un projet dans les paramètres.</p>}
+          </div>
+        </section>
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Relances prioritaires <span className="counter">{late.length}</span>
+            </h2>
+            <button className="link" onClick={() => go('deals', 'late')}>
+              Voir tout
+            </button>
+          </div>
+          <div className="priority">
+            {late.slice(0, 5).map((r, i) => (
+              <button key={r.id} onClick={() => open('detail', r)}>
+                <div className={'avatar a' + i}>{initials(r.client)}</div>
+                <div className="flex-1 min-w-0">
+                  <strong>{r.client}</strong>
+                  <small>
+                    {r.u.lot_code} · {r.notary}
+                  </small>
+                </div>
+                <span className="badge late">
+                  <Clock3 size={13} />
+                  {r.age} j
+                </span>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+            {!late.length && (
+              <p className="empty">
+                <Check />
+                Aucun dossier en retard.
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+      {can(role, 'DAF') && <Financial short />}
+      <div className="twocol">
+        <section className="panel">
+          <div className="panelTop">
+            <h2>Mainlevées à suivre</h2>
+            <button className="link" onClick={() => go('units', 'risk')}>
+              Voir tout
+            </button>
+          </div>
+          {mortgage.slice(0, 4).map((r) => (
+            <button className="listline" key={r.id} onClick={() => open('detail', r)}>
+              <Building2 size={17} />
+              <div>
+                <strong>{r.u.lot_code}</strong>
+                <small>{r.p.name}</small>
+              </div>
+              <span className="badge waiting">{label(r.u.mortgage_status)}</span>
+            </button>
+          ))}
+          {!mortgage.length && <p className="empty">Aucune mainlevée en attente.</p>}
+        </section>
+        {can(role, 'DAF') && (
+          <section className="panel">
+            <div className="panelTop">
+              <h2>Activité de la société</h2>
+              {role === 'ADMIN' && (
+                <button className="link" onClick={() => go('settings', 'audit')}>
+                  Journal d’audit
+                </button>
+              )}
+            </div>
+            {data.audit.slice(0, 4).map((a) => (
+              <div key={a.id} className="listline">
+                <History size={17} />
+                <div>
+                  <strong>{eventText(a)}</strong>
+                  <small>
+                    {a.actor || 'Initialisation'} · {dateFR(a.created_at)}
+                  </small>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}

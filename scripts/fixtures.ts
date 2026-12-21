@@ -1,0 +1,242 @@
+import { randomUUID, createHash } from 'node:crypto'
+import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { ownerTx, initCompany } from './database'
+import { today, label, roles, stages } from '../lib/shared'
+import {
+  projects,
+  units,
+  users,
+  notaries,
+  fields,
+  deals,
+  clients,
+  acts,
+  payments,
+  encumbrances,
+} from '../db/schema'
+export const demoWho = { email: 'orostocks.demo.admin@gmail.com', sub: 'local-ADMIN' }
+export function past(n: number) {
+  return new Date(Date.parse(today()) - n * 86400000).toISOString().slice(0, 10)
+}
+async function fakePDF(dir: string, ref: string, stage: string, lot: string) {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([595, 842])
+  const font = await doc.embedFont(StandardFonts.HelveticaBold)
+  page.drawText('ORO STOCKS', { x: 50, y: 765, size: 24, font, color: rgb(0.12, 0.28, 0.7) })
+  page.drawText('EXEMPLE FICTIF SANS VALEUR JURIDIQUE', { x: 50, y: 700, size: 14, font })
+  page.drawText(label(stage) + '   /   ' + ref + '   /   Lot ' + lot, { x: 50, y: 630, size: 15 })
+  const b = await doc.save(),
+    id = randomUUID()
+  await writeFile(join(dir, id + '.pdf'), b)
+  return {
+    cloudinary_asset_id: id,
+    cloudinary_version: 1,
+    sha256_hash: createHash('sha256').update(b).digest('hex'),
+  }
+}
+export async function seed(dir: string) {
+  if (new URL(process.env.DIRECT_URL!).pathname !== '/oro_stocks_demo')
+    throw Error('Données de démonstration limitées à la base oro_stocks_demo')
+  return ownerTx(async (tx) => {
+    const admin = await initCompany(tx, 'Atlas Promotion', demoWho.email, 'Yanis Benali', demoWho.sub)
+    const t = admin.tenant_id,
+      base = { tenant_id: t }
+    for (const [i, r] of roles.slice(1).entries())
+      await tx
+        .insert(users)
+        .values({
+          ...base,
+          role: r,
+          email: 'orostocks.demo.' + r.toLowerCase() + '@gmail.com',
+          name: ['Amal Alaoui', 'Salma Berrada', 'Mounir Saadi', 'Leïla Hamdi'][i],
+          google_sub: 'local-' + r,
+        })
+    const ps = await tx
+      .insert(projects)
+      .values(
+        [
+          ['Résidence Alia', 'Casablanca'],
+          ['Les Jardins de l’Atlas', 'Marrakech'],
+          ['Rivage Marina', 'Tanger'],
+          ['Parc Andalou', 'Rabat'],
+        ].map(([name, city], i) => ({ ...base, name, city, tf_mere: 48200 + i + '/0' + (i + 1) })),
+      )
+      .returning()
+    const ns = await tx
+      .insert(notaries)
+      .values(
+        ['Me A. Bennani', 'Me S. Amrani', 'Me I. Cherkaoui', 'Me L. Tazi'].map((name, i) => ({
+          ...base,
+          name,
+          city: ps[i].city,
+          email: 'etude' + i + '@example.com',
+        })),
+      )
+      .returning()
+    await tx.insert(fields).values([
+      { ...base, entity_type: 'units', field_type: 'TEXT', field_key: 'cf_bloc', label: 'Bâtiment' },
+      { ...base, entity_type: 'units', field_type: 'NUMBER', field_key: 'cf_floor', label: 'Étage' },
+      {
+        ...base,
+        entity_type: 'deals',
+        field_type: 'SELECT',
+        field_key: 'cf_source',
+        label: 'Canal de vente',
+        options: ['Agence', 'Direct'],
+      },
+    ])
+    const names = [
+      'Samira Idrissi',
+      'Amine El Fassi',
+      'Karim Mansouri',
+      'Hiba Bennani',
+      'Imane Bennis',
+      'Rachid Alaoui',
+      'Salma Chafik',
+      'Mehdi Tahiri',
+      'Nora Saïdi',
+      'Ali Rahmani',
+      'Yasmine Berrada',
+      'Omar Saad',
+      'Sofia Naciri',
+      'Nada Rais',
+      'Othmane Alami',
+      'Lina Bensaïd',
+      'Soufiane Jalal',
+      'Houda Fikri',
+      'Ismail Sabri',
+      'Ahmed Lahlou',
+      'Sanae Rami',
+      'Youssef Chraïbi',
+      'Nabil Alaoui',
+      'Meriem Khalid',
+      'Badr Amine',
+      'Leïla Ziani',
+      'Rania Aziz',
+      'Karim Hamdi',
+      'Nour Lamrani',
+      'Amina Serraj',
+      'Kenza Amrani',
+      'Nadia Naciri',
+      'Jalal Fadili',
+      'Jihane Naji',
+      'Anas Saïdi',
+      'Rita El Amrani',
+    ]
+    const us = await tx
+      .insert(units)
+      .values(
+        Array.from({ length: 96 }, (_, i) => {
+          const project = ps[i % 4],
+            block = 'ABCD'[i % 4],
+            n = Math.floor(i / 4),
+            parking = n >= 21,
+            shop = n === 20
+          return {
+            ...base,
+            project_id: project.id,
+            lot_code: block + '-' + (parking ? 'P' : '') + String(101 + n).padStart(3, '0'),
+            kind: parking ? 'Parking' : shop ? 'Commerce' : 'Appartement',
+            tf_individuel: 10380 + i + '/' + ((i % 4) + 1),
+            area: String(parking ? 14 : shop ? 120 : 67 + ((i * 7) % 54)),
+            base_price: String(parking ? 90000 : shop ? 1400000 : 720000 + ((i * 29) % 42) * 10000),
+            custom_data: { cf_bloc: block, cf_floor: parking ? -1 : shop ? 0 : Math.floor(n / 5) + 1 },
+          }
+        }),
+      )
+      .returning()
+    const mortgageIds = [1, 4, 8, 14, 19, 23, 26, 38, 53, 60]
+    for (const i of mortgageIds)
+      await tx
+        .insert(encumbrances)
+        .values({
+          ...base,
+          unit_id: us[i].id,
+          bank: ['Banque Atlas', 'Banque du Parc'][i % 2],
+          reference: 'HYP-' + (810 + i),
+          requested_at: i % 3 === 0 ? null : past(i + 5),
+        })
+    for (let i = names.length - 1; i >= 0; i--) {
+      const u = us[i],
+        price = Number(u.base_price) - 20000
+      const [client] = await tx
+        .insert(clients)
+        .values({ ...base, name: names[i] })
+        .returning()
+      const [d] = await tx
+        .insert(deals)
+        .values({
+          ...base,
+          client_id: client.id,
+          unit_id: u.id,
+          notary_id: ns[(i + Math.floor(i / 4)) % 4].id,
+          agreed_price: String(price),
+          compromis_deadline: past(-20),
+          custom_data: { cf_source: i % 2 ? 'Direct' : 'Agence' },
+        })
+        .returning()
+      const end = i === 35 ? -1 : i >= 29 ? 2 : (i * 5 + 1) % 3
+      const age = [46, 42, 38, 33, 31][i] || ((i * 5) % 24) + 4
+      for (let j = 0; j <= end; j++) {
+        const done = j < end || i >= 22
+        const at = age + 18 * (end - j),
+          ref = 'ACT-' + (1800 + i * 3 + j),
+          signed = done || i % 3 === 0
+        const doc = done ? await fakePDF(dir, ref, stages[j], u.lot_code) : undefined
+        await tx
+          .insert(acts)
+          .values({
+            ...base,
+            deal_id: d.id,
+            act_type: stages[j],
+            sent_at: past(at + 3),
+            reminded_at: i % 2 === 0 && !done ? past(at) : null,
+            signed_at: signed ? past(at + 2) : null,
+            received_at: done ? past(at) : null,
+            ref_number: signed ? ref : null,
+            ...(j === 2 && done
+              ? {
+                  dgi_receipt_number: 'DG-' + i,
+                  ancfcc_requisition_no: 'RF-' + i,
+                  registered_at: past(at + 1),
+                }
+              : {}),
+            ...(doc
+              ? {
+                  ...doc,
+                  cloudinary_public_id: [
+                    'immo',
+                    t,
+                    u.project_id,
+                    d.id,
+                    doc.cloudinary_asset_id + '.pdf',
+                  ].join('/'),
+                  validated_by: admin.id,
+                  validated_at: past(at) + 'T15:00:00Z',
+                }
+              : {}),
+          })
+      }
+      if (end >= 0) {
+        const escrow = i % 5 === 0 && i < 28
+        await tx
+          .insert(payments)
+          .values({
+            ...base,
+            deal_id: d.id,
+            paid_at: past(age),
+            method: i % 2 ? 'Chèque' : 'Virement',
+            amount: String(i >= 29 ? price : 100000 + (i % 6) * 50000),
+            reference: 'ENC-' + (3421 + i),
+            vat_rate: i % 2 ? '20' : '0',
+            is_escrow: escrow,
+            is_released: !escrow,
+            released_at: escrow ? null : past(age),
+          })
+      }
+    }
+    return admin
+  })
+}

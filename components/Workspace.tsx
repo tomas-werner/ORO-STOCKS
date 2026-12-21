@@ -1,0 +1,539 @@
+'use client'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import {
+  LayoutDashboard,
+  Building2,
+  FolderOpen,
+  ShieldCheck,
+  Wallet,
+  Settings,
+  Plus,
+  Bell,
+  Menu,
+  ChevronDown,
+  LogOut,
+  RefreshCw,
+  X,
+  ChevronRight,
+  PanelsTopLeft,
+  Upload,
+  CalendarDays,
+  Check,
+  Info,
+  Layers3,
+} from 'lucide-react'
+import type { Data } from '../lib/server/read'
+import { dataRows, type Page, type Grid, type Row } from '../lib/model'
+import { can, label, roles } from '../lib/shared'
+import { Context, Logo, headings, type Dialog, initials, downloadBlob } from './context'
+import { useMediaQuery } from './use-media-query'
+import Home from './Home'
+import TableView from './TableView'
+import Preferences from './Preferences'
+import Dialogs from './Dialogs'
+const icons = {
+  home: LayoutDashboard,
+  units: Building2,
+  deals: FolderOpen,
+  vault: ShieldCheck,
+  finance: Wallet,
+  settings: Settings,
+}
+const tabs: Page[] = ['home', 'units', 'deals', 'vault', 'finance', 'settings']
+function allowed(role: string) {
+  return tabs.filter(
+    (k) =>
+      k === 'units' ||
+      (k === 'home' && can(role, 'DAF', 'JURIDIQUE')) ||
+      (k === 'deals' && can(role, 'DAF', 'JURIDIQUE')) ||
+      (k === 'vault' && can(role, 'DAF', 'JURIDIQUE')) ||
+      (k === 'finance' && can(role, 'COMPTABLE', 'DAF')) ||
+      (k === 'settings' && role === 'ADMIN'),
+  )
+}
+export default function Workspace({
+  initial,
+  demo = false,
+  logout,
+}: {
+  initial?: Data
+  demo?: boolean
+  logout?: () => void
+}) {
+  const [data, setData] = useState<Data | undefined>(initial),
+    preview = !!initial
+  const [tenant, setTenant] = useState(''),
+    [demoRole, setDemoRole] = useState('ADMIN')
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    [toast, setToast] = useState<{ message: string; bad: boolean } | null>(null)
+  const [current, setCurrent] = useState<Page>('home'),
+    [project, setProject] = useState(''),
+    [filter, setFilter] = useState('all')
+  const [dialog, setDialog] = useState<Dialog | null>(null),
+    [menu, setMenu] = useState(false)
+  const [columns, setColumns] = useState<Record<string, string[]>>({})
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
+    seq = useRef(0),
+    working = useRef(false)
+  const mobile = useMediaQuery('(max-width: 930px)')
+  const rows = useMemo(() => {
+    if (!data) return
+    const all = dataRows(data)
+    if (project)
+      for (const k of Object.keys(all) as Grid[]) all[k] = all[k].filter((r) => r.p.id === project)
+    return all
+  }, [project, data])
+  function notify(message: string, bad = false) {
+    setToast({ message, bad })
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setToast(null), 5500)
+  }
+  async function send(path: string, body?: unknown) {
+    if (preview) throw Error('Visite en lecture seule')
+    const form = body instanceof FormData
+    const resp = await fetch('/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      cache: 'no-store',
+      headers: {
+        'X-Requested-With': 'ORO STOCKS',
+        ...(!form ? { 'Content-Type': 'application/json' } : {}),
+        ...(tenant ? { 'X-Tenant': tenant } : {}),
+        ...(demo ? { 'X-Demo-Role': demoRole } : {}),
+      },
+      body: form ? body : JSON.stringify(body),
+    })
+    if (!resp.ok) {
+      const e = await resp.json().catch(() => ({}))
+      if (resp.status === 401) {
+        setData(undefined)
+        setError('Session expirée')
+      }
+      throw Error(e.error || 'Opération impossible')
+    }
+    return resp
+  }
+  async function refresh() {
+    if (preview) return
+    const request = ++seq.current
+    try {
+      const response = await send('data'),
+        fresh: Data = await response.json()
+      if (request === seq.current) {
+        setError('')
+        setData(fresh)
+        setTenant(fresh.user.tenant_id)
+      }
+    } catch (e) {
+      if (request === seq.current) {
+        setData(undefined)
+        setError((e as Error).message)
+        setDialog(null)
+      }
+    }
+  }
+  useEffect(() => {
+    if (preview) return
+    refresh()
+    const t = setInterval(() => {
+      if (!document.hidden && !working.current) refresh()
+    }, 20000)
+    const focus = () => {
+      if (!working.current) refresh()
+    }
+    window.addEventListener('focus', focus)
+    return () => {
+      clearInterval(t)
+      seq.current++
+      window.removeEventListener('focus', focus)
+    }
+  }, [tenant, demoRole, preview])
+  useEffect(() => {
+    if (preview || !tenant) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>, debounce: ReturnType<typeof setTimeout>
+    async function subscribe() {
+      try {
+        const response = await fetch('/api/events', {
+          headers: { 'X-Tenant': tenant, ...(demo ? { 'X-Demo-Role': demoRole } : {}) },
+          signal: controller.signal,
+          cache: 'no-store',
+        })
+        if (response.status === 204 || response.status === 403 || response.status === 401) return
+        if (!response.ok || !response.body) throw Error()
+        const reader = response.body.getReader(),
+          decoder = new TextDecoder()
+        let buffer = ''
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const messages = buffer.split('\n\n')
+          buffer = messages.pop() || ''
+          if (messages.includes('data: changed')) {
+            clearTimeout(debounce)
+            debounce = setTimeout(() => {
+              if (!document.hidden && !working.current) refresh()
+            }, 180)
+          }
+        }
+      } catch {}
+      if (!controller.signal.aborted) timer = setTimeout(subscribe, 2500)
+    }
+    subscribe()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+      clearTimeout(debounce)
+    }
+  }, [preview, tenant, demoRole])
+  async function run(fn: () => Promise<unknown>, message = 'Enregistrement effectué') {
+    if (working.current) return
+    working.current = true
+    setBusy(true)
+    try {
+      await fn()
+      setDialog(null)
+      await refresh()
+      notify(message)
+    } catch (e) {
+      notify((e as Error).message, true)
+    } finally {
+      setBusy(false)
+      working.current = false
+    }
+  }
+  async function pdf(id: string, download = false) {
+    const win = download ? null : window.open('about:blank', '_blank')
+    try {
+      const { url } = await (await send('documents/link', { id, download })).json()
+      const res = await fetch(url, {
+        headers: demo ? { 'X-Demo-Role': demoRole } : {},
+        cache: 'no-store',
+      })
+      if (!res.ok) throw Error((await res.json()).error || 'PDF indisponible')
+      const blob = await res.blob()
+      if (win) {
+        const href = URL.createObjectURL(blob)
+        win.opener = null
+        win.location.replace(href)
+        setTimeout(() => URL.revokeObjectURL(href), 120000)
+      } else downloadBlob(blob, 'Acte-' + id + '.pdf')
+    } catch (e) {
+      win?.close()
+      notify((e as Error).message, true)
+    }
+  }
+  if (!data || !rows)
+    return (
+      <div className="login">
+        <section className="panel">
+          <Logo />
+          <p>{error || 'Chargement de votre espace…'}</p>
+          {error && (
+            <div className="actions">
+              <button
+                className="btn"
+                onClick={() => {
+                  setTenant('')
+                  refresh()
+                }}
+              >
+                Réessayer
+              </button>
+              {logout && !demo && (
+                <button className="btn primary" onClick={logout}>
+                  Se déconnecter
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    )
+  const role = data.user.role,
+    nav = allowed(role),
+    page = nav.includes(current) ? current : nav[0]
+  const late = rows.deals.filter((r) => r.late).length
+  const go = (next: Page, f = 'all') => {
+    setFilter(f)
+    setCurrent(next)
+    setMenu(false)
+    setDialog(null)
+    window.scrollTo(0, 0)
+  }
+  const open = (kind: string, row?: Row, id?: string, entity?: string) => {
+    setToast(null)
+    setDialog({ kind, row, id, entity })
+    setMenu(false)
+  }
+  const close = () => !working.current && setDialog(null)
+  const hidden = columns[page] || []
+  function reset() {
+    setDialog(null)
+    setColumns({})
+    setProject('')
+    go('home')
+    setData(undefined)
+    setTenant('')
+  }
+  const primary =
+    page === 'units' && can(role, 'JURIDIQUE')
+      ? ['unit', 'Ajouter un lot']
+      : page === 'finance' && can(role, 'COMPTABLE')
+        ? ['payment', 'Saisir un paiement']
+        : (page === 'home' || page === 'deals' || role === 'COMMERCIAL') &&
+            can(role, 'JURIDIQUE', 'COMMERCIAL')
+          ? ['deal', 'Nouveau dossier']
+          : null
+  return (
+    <Context.Provider
+      value={{
+        failure: toast?.bad ? toast.message : undefined,
+        data,
+        role,
+        rows,
+        page,
+        project,
+        preview,
+        busy,
+        go,
+        open,
+        close,
+        run,
+        send,
+        save: (payload, msg) => run(() => send('actions', payload), msg),
+        notify,
+        pdf,
+        filter,
+        setFilter,
+        hidden,
+        setHidden: (v) => setColumns({ ...columns, [page]: v }),
+      }}
+    >
+      <div className="shell">
+        {menu && mobile && (
+          <button className="veil" aria-label="Fermer le menu" onClick={() => setMenu(false)} />
+        )}
+        <aside className={menu ? 'sidebar expanded' : 'sidebar'}>
+          <Logo />
+          <div className="company">
+            <span className="companyIcon">
+              <Building2 size={19} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <small>Société</small>
+              <strong>{data.orgs.find((o) => o.id === data.user.tenant_id)?.name}</strong>
+            </div>
+            {data.orgs.length > 1 && (
+              <>
+                <ChevronDown size={16} />
+                <select
+                  aria-label="Changer de société"
+                  value={data.user.tenant_id}
+                  onChange={(e) => {
+                    reset()
+                    setTenant(e.target.value)
+                  }}
+                >
+                  {data.orgs.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+          </div>
+          <div className="navLabel">Menu principal</div>
+          <nav>
+            {nav.map((k) => {
+              const Icon = icons[k]
+              return (
+                <button key={k} className={k === page ? 'active' : ''} onClick={() => go(k)}>
+                  <Icon />
+                  <span>{headings[k]}</span>
+                  {k === 'deals' && late > 0 && <b className="counter">{late}</b>}
+                </button>
+              )
+            })}
+          </nav>
+          <div className="sidefoot">
+            {(preview || demo) && (
+              <div className="previewInfo">
+                <span>
+                  <Info size={16} />
+                  {preview ? 'Aperçu privé' : 'Démo locale'}
+                </span>
+                <small>
+                  {preview ? 'Lecture seule · Données fictives' : 'Base temporaire · Rôle simulé'}
+                </small>
+                {demo && (
+                  <select
+                    aria-label="Rôle de démonstration"
+                    value={demoRole}
+                    onChange={(e) => {
+                      reset()
+                      setDemoRole(e.target.value)
+                    }}
+                  >
+                    {roles.map((r) => (
+                      <option key={r} value={r}>
+                        {label(r)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+            <div className="profile">
+              <span className="avatar">{initials(data.user.name)}</span>
+              <div className="flex-1 min-w-0">
+                <strong>{data.user.name}</strong>
+                <small>{label(role)}</small>
+              </div>
+              {!preview && !demo && (
+                <button className="iconbtn" aria-label="Déconnexion" onClick={logout}>
+                  <LogOut />
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
+        <div className="main">
+          <header>
+            <div className="crumb">
+              {mobile ? (
+                <button className="iconbtn" aria-label="Navigation" onClick={() => setMenu(true)}>
+                  <Menu />
+                </button>
+              ) : (
+                <>
+                  <PanelsTopLeft size={18} />
+                  <span>Espace de travail</span>
+                  <ChevronRight size={14} />
+                </>
+              )}
+              <b>{headings[page]}</b>
+            </div>
+            <div className="actions">
+              <span className="topDate">
+                <CalendarDays size={16} />
+                {new Intl.DateTimeFormat('fr-FR', {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                  timeZone: 'UTC',
+                }).format(new Date(data.day))}
+              </span>
+              {!preview && (
+                <button
+                  className="iconbtn"
+                  aria-label="Actualiser"
+                  title="Actualiser"
+                  onClick={() => refresh()}
+                >
+                  <RefreshCw />
+                </button>
+              )}
+              {nav.includes('deals') && (
+                <button
+                  className="iconbtn bell"
+                  aria-label={'Dossiers en retard, ' + late}
+                  onClick={() => go('deals', 'late')}
+                >
+                  <Bell />
+                  {late > 0 && <i />}
+                </button>
+              )}
+              {mobile && <span className="avatar">{initials(data.user.name)}</span>}
+            </div>
+          </header>
+          <main className="content">
+            {mobile && (preview || demo) && (
+              <p className="mobileTag">
+                {preview
+                  ? 'Aperçu privé · Données fictives en lecture seule'
+                  : 'Démo locale · Données temporaires'}
+              </p>
+            )}
+            <div className="pageHead">
+              <div>
+                <h1>{page === 'home' ? 'Vue d’ensemble' : headings[page]}</h1>
+                <p>
+                  {
+                    {
+                      home: 'Suivi des dossiers notariés et du stock immobilier',
+                      units: 'Inventaire des biens et suivi des mainlevées',
+                      deals: 'Suivi des envois, signatures et retours du notaire',
+                      vault: 'Pièces des dossiers et contrôle d’intégrité',
+                      finance: 'Encaissements, fonds séquestrés et soldes par acquéreur',
+                      settings: 'Organisation, accès et personnalisation de votre espace',
+                    }[page]
+                  }
+                </p>
+              </div>
+              <div className="actions">
+                {page !== 'settings' && (
+                  <label className="project">
+                    <Layers3 size={17} />
+                    <select
+                      aria-label="Projet"
+                      value={project}
+                      onChange={(e) => setProject(e.target.value)}
+                    >
+                      <option value="">Tous les projets</option>
+                      {data.projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {page === 'units' && !preview && can(role, 'JURIDIQUE') && (
+                  <button className="btn" onClick={() => open('import')}>
+                    <Upload />
+                    Importer
+                  </button>
+                )}
+                {primary && !preview && (
+                  <button className="btn primary" onClick={() => open(primary[0])}>
+                    <Plus />
+                    {primary[1]}
+                  </button>
+                )}
+                {preview && page === 'home' && (
+                  <button className="btn primary" onClick={() => go('deals')}>
+                    <FolderOpen />
+                    Voir les dossiers
+                  </button>
+                )}
+              </div>
+            </div>
+            {page === 'home' ? (
+              <Home />
+            ) : page === 'settings' ? (
+              <Preferences />
+            ) : (
+              <TableView key={page + project} grid={page} />
+            )}
+          </main>
+        </div>
+      </div>
+      {dialog && <Dialogs key={dialog.kind + dialog.id} dialog={dialog} />}
+      {toast && (
+        <button
+          className={'toast ' + (toast.bad ? 'bad' : '')}
+          role="status"
+          onClick={() => setToast(null)}
+        >
+          {toast.bad ? <Info /> : <Check />}
+          {toast.message}
+          <X size={15} />
+        </button>
+      )}
+    </Context.Provider>
+  )
+}

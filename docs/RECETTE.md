@@ -1,0 +1,33 @@
+# Recette technique du 21 décembre 2026
+
+**Résultat local** — 22 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+
+| Scénario | Résultat observé |
+| --- | --- |
+| Installation et compilation | `npm ci` sur copie propre, typage et compilation de production terminés |
+| Migrations | Trois migrations appliquées. Seconde exécution sans perte |
+| Reprise locale | Restauration physique de la base temporaire à l’arrêt. Comparaison des données et contrôle SHA-256 des fichiers fictifs conservés séparément. La restauration distante reste à tester. |
+| Contrôles de migration | Refus de deux bases ou points de connexion Neon incompatibles et d’un rôle disposant de CREATEROLE. URLs Neon simulées. |
+| Concurrence | Huit ouvertures du même lot. Un seul dossier et un acquéreur conservés |
+| Comptes | Gmail non vérifié, inconnu, désactivé ou lié à un autre identifiant refusé dans les tests simulés |
+| Cloisonnement | Compte multi-société, requêtes inter-sociétés et notifications testés |
+| Actes | Ordre, validation unique, réception, références d’expédition, clôture, résiliation et réouverture du lot |
+| Retards | Seuil de 30 jours, dépassement, relance et arrêt du décompte à réception |
+| PDF | Ticket de dépôt Cloudinary généré hors réseau, contrôle local de contenu, refus d’un fichier différent et d’un lien périmé |
+| Comptabilité | Séquestre, déblocage, double déblocage refusé, TVA et contrôle du prix |
+| Fichiers | Import CSV et XLSX, annulation d’un import en doublon, colonnes typées et archivées, export Excel relu et comparé |
+| Journal | Tentatives de suppression et de vidage rejetées |
+| Navigateur | Six onglets consultés. Filtre de projet de 96 à 24 lots, 5 dossiers en retard. Ajout d’un lot temporaire, brouillon commercial, retrait du disponible et lecture par le service juridique |
+
+Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune alerte après correction des dépendances transitoires d’ExcelJS. Ce résultat ne remplace pas un audit de sécurité de l’application.
+
+## Vérifications avant le premier dossier réel
+
+- [ ] Appliquer les migrations sur une base Neon de recette, vérifier les privilèges du rôle d’exécution et reproduire le test de concurrence et d’isolement sur deux sociétés.
+- [ ] Tester le consentement OAuth et le retour Google avec un compte réel autorisé, un compte exclu et une désactivation en cours de session.
+- [ ] Charger un PDF sans données personnelles vers Cloudinary, vérifier le refus de lecture publique, la remise signée, l’intégrité et l’expiration du lien applicatif.
+- [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. L’image Docker et le workflow GitHub Actions sont fournis, à exécuter sur leurs environnements cibles.
+- [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.
+- [ ] Exécuter un essai métier complet par rôle avec les fichiers Excel de recette puis rapprocher les totaux avec la comptabilité.
+
+Le déploiement privé concerne uniquement l’aperçu avec données fictives. Les services réels n’ont reçu aucune pièce de cette recette.

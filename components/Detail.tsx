@@ -1,0 +1,313 @@
+'use client'
+import {
+  Download,
+  FileText,
+  Check,
+  Plus,
+  Send,
+  ShieldCheck,
+  Paperclip,
+  CalendarDays,
+  Pencil,
+} from 'lucide-react'
+import { useApp } from './context'
+import { can, dateFR, label, money, fmt } from '../lib/shared'
+import { stat, type Row, type Act } from '../lib/model'
+export function Pair({ title, value }: { title: string; value?: string | number | null }) {
+  return (
+    <div className="pair">
+      <span>{title}</span>
+      <b>{value || '—'}</b>
+    </div>
+  )
+}
+function FileButtons({ a }: { a: Act }) {
+  const { preview, pdf } = useApp()
+  return (
+    <div className="doc">
+      <div className="flex items-center gap-2">
+        <ShieldCheck size={18} />
+        <b>SHA-256 vérifié</b>
+      </div>
+      <code>{a.sha256_hash}</code>
+      {!preview ? (
+        <div className="actions">
+          <button className="btn" onClick={() => pdf(a.id)}>
+            <FileText />
+            Aperçu PDF
+          </button>
+          <button className="btn" onClick={() => pdf(a.id, true)}>
+            <Download />
+            Télécharger
+          </button>
+        </div>
+      ) : (
+        <small>Pièce fictive. Les PDF sont accessibles dans l’application après connexion.</small>
+      )}
+    </div>
+  )
+}
+export default function Detail({ row: r }: { row: Row }) {
+  const { open, role, data, rows, preview, page } = useApp()
+  const { d, a, u } = r,
+    legal = can(role, 'JURIDIQUE') && !preview,
+    cash = can(role, 'COMPTABLE') && !preview
+  const mortgage = data.mortgages.find((m) => m.unit_id === u.id)
+  const live = d && ['ACTIVE', 'DRAFT'].includes(d.status)
+  const acts = d ? data.acts.filter((x) => x.deal_id === d.id) : []
+  const current = acts.find((x) => !x.superseded_at),
+    pending = !!(current && !current.validated_at)
+  const next = (
+    { AVAILABLE: 'COMPROMIS', COMPROMIS: 'ACTE_VENTE', SOLD: 'EXPEDITION' } as Record<string, string>
+  )[u.status]
+  const record = d ? rows.deals.find((q) => q.id === d.id) : undefined
+  const linked = rows.deals.filter((q) => q.u.id === u.id)
+  function extras(entity: string, obj: Act | Row['u'] | NonNullable<Row['d']>) {
+    const defs = data.fields.filter((f) => !f.is_archived && f.entity_type === entity)
+    if (!defs.length) return null
+    return (
+      <section>
+        <h3>Colonnes · {label(entity)}</h3>
+        {defs.map((f) => {
+          const v = obj.custom_data[f.field_key]
+          return (
+            <Pair
+              title={f.label}
+              key={f.id}
+              value={typeof v === 'boolean' ? (v ? 'Oui' : 'Non') : String(v ?? '')}
+            />
+          )
+        })}
+        {legal && !(entity === 'notary_acts' && (obj as Act).validated_at) && (
+          <button className="btn" onClick={() => open('custom', r, obj.id, entity)}>
+            <Pencil />
+            Modifier les valeurs
+          </button>
+        )}
+      </section>
+    )
+  }
+  return (
+    <div className="detail">
+      <div className="summarycard">
+        <span className={'badge ' + stat(u)}>{label(stat(u))}</span>
+        <h2>
+          {u.lot_code} · {r.p.name}
+        </h2>
+        <p>
+          {u.kind} · {fmt(u.area)} m² · {r.p.city}
+        </p>
+      </div>
+      {!d ? (
+        <>
+          <Pair title="Titre foncier mère" value={r.p.tf_mere} />
+          <Pair title="Titre individuel" value={u.tf_individuel} />
+          <Pair title="Prix de base" value={money(u.base_price)} />
+          <Pair title="Hypothèque" value={label(u.mortgage_status)} />
+          {mortgage && (
+            <>
+              <Pair title="Banque" value={mortgage.bank} />
+              <Pair title="Référence" value={mortgage.reference} />
+              <Pair title="Demande" value={dateFR(mortgage.requested_at)} />
+              <Pair title="Mainlevée" value={dateFR(mortgage.released_at)} />
+            </>
+          )}
+          <div className="actions">
+            {legal && (
+              <button className="btn" onClick={() => open('mortgage', r)}>
+                Hypothèque et mainlevée
+              </button>
+            )}
+            {!preview && can(role, 'COMMERCIAL', 'JURIDIQUE') && stat(u) === 'AVAILABLE' && (
+              <button className="btn primary" onClick={() => open('deal', r)}>
+                <Plus />
+                Nouveau dossier
+              </button>
+            )}
+          </div>
+          {extras('units', u)}
+          {linked.length > 0 && (
+            <section>
+              <h3>Dossiers du lot</h3>
+              {linked.map((q) => (
+                <button key={q.id} className="listline" onClick={() => open('detail', q)}>
+                  <strong>{q.client}</strong>
+                  <span className="badge">{label(q.d!.status)}</span>
+                </button>
+              ))}
+            </section>
+          )}
+        </>
+      ) : (
+        <>
+          <section>
+            <h3>{r.client}</h3>
+            <Pair title="Étude notariale" value={r.notary} />
+            <Pair title="Prix convenu" value={money(d.agreed_price)} />
+            <Pair title="Dossier" value={label(d.status)} />
+            <Pair title="Échéance du compromis" value={dateFR(d.compromis_deadline)} />
+            {d.cancellation_reason && (
+              <>
+                <Pair title="Motif de résiliation" value={d.cancellation_reason} />
+                <Pair title="Indemnité retenue" value={money(d.penalty_retained)} />
+              </>
+            )}
+          </section>
+          {page !== 'finance' && can(role, 'JURIDIQUE', 'DAF') && (
+            <>
+              {a && (
+                <section>
+                  <h3>
+                    {label(a.act_type)}{' '}
+                    <span className={'badge ' + r.state}>
+                      {a.validated_at ? 'Validé' : label(r.state)}
+                    </span>
+                  </h3>
+                  <Pair title="Référence" value={a.ref_number} />
+                  <Pair title="Envoi" value={dateFR(a.sent_at)} />
+                  <Pair title="Dernière relance" value={dateFR(a.reminded_at)} />
+                  {!a.received_at && (
+                    <Pair
+                      title="Délai d’attente"
+                      value={r.age + ' jours' + (r.late ? ' · à relancer' : '')}
+                    />
+                  )}
+                  <Pair title="Signature" value={dateFR(a.signed_at)} />
+                  <Pair title="Enregistrement" value={dateFR(a.registered_at)} />
+                  <Pair title="Réception" value={dateFR(a.received_at)} />
+                  {a.dgi_receipt_number && <Pair title="Reçu DGI" value={a.dgi_receipt_number} />}
+                  {a.ancfcc_requisition_no && (
+                    <Pair title="Réquisition ANCFCC" value={a.ancfcc_requisition_no} />
+                  )}
+                  {a.sha256_hash && <FileButtons a={a} />}
+                  {!preview && pending && a.id === current?.id && (
+                    <div className="actions">
+                      {legal && (
+                        <>
+                          <button className="btn" onClick={() => open('tracking', r)}>
+                            <CalendarDays />
+                            Dates et références
+                          </button>
+                          {!a.received_at && (
+                            <button className="btn" onClick={() => open('remind', r)}>
+                              <Send />
+                              Tracer une relance
+                            </button>
+                          )}
+                          {!a.sha256_hash && (
+                            <button className="btn" onClick={() => open('upload', r)}>
+                              <Paperclip />
+                              Déposer le PDF
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {can(role, a.act_type === 'RESILIATION' ? 'DAF' : 'JURIDIQUE') && (
+                        <button className="btn primary" onClick={() => open('validate', r)}>
+                          <Check />
+                          Valider l’acte
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+              {legal && live && record && (
+                <div className="actions">
+                  {!pending && next && (
+                    <button className="btn primary" onClick={() => open('act', record, undefined, next)}>
+                      <Plus />
+                      {label(next)}
+                    </button>
+                  )}
+                  {current?.act_type !== 'RESILIATION' && (
+                    <button
+                      className="btn danger"
+                      onClick={() => open('act', record, undefined, 'RESILIATION')}
+                    >
+                      Préparer une résiliation
+                    </button>
+                  )}
+                </div>
+              )}
+              {acts.length > 1 && (
+                <section>
+                  <h3>Historique des actes</h3>
+                  {acts.map((x) => (
+                    <div className="listline" key={x.id}>
+                      <div>
+                        <strong>{label(x.act_type)}</strong>
+                        <small>
+                          {x.superseded_at ? 'Remplacé' : x.validated_at ? 'Validé' : 'En cours'} ·{' '}
+                          {dateFR(x.sent_at)}
+                        </small>
+                      </div>
+                      {x.sha256_hash && !preview && (
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            open(
+                              'detail',
+                              rows.vault.find((q) => q.id === x.id)!,
+                            )
+                          }
+                        >
+                          <FileText />
+                          Détail
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </section>
+              )}
+              {a && extras('notary_acts', a)}
+            </>
+          )}
+          {can(role, 'DAF', 'COMPTABLE') && (
+            <section>
+              <h3>Situation financière</h3>
+              <Pair title="Encaissé" value={money(r.received)} />
+              <Pair title="En séquestre" value={money(r.escrow)} />
+              <Pair title="Solde dû" value={money(r.balance)} />
+              <Pair title="TVA sur encaissements" value={money(r.vat)} />
+              {d.status === 'CANCELLED' && (
+                <p className="notice">
+                  Vérifiez les restitutions et les éventuelles indemnités hors de ce solde.
+                </p>
+              )}
+              {data.payments
+                .filter((m) => m.deal_id === d.id)
+                .map((m) => (
+                  <div className="listline" key={m.id}>
+                    <div>
+                      <strong>
+                        {money(m.amount)} · {m.method}
+                      </strong>
+                      <small>
+                        {dateFR(m.paid_at)} · {m.reference} · TVA {money(m.vat_amount)}
+                      </small>
+                      <small>
+                        {m.is_released ? 'Encaissé le ' + dateFR(m.released_at) : 'En séquestre'}
+                      </small>
+                    </div>
+                    {!m.is_released && cash && d.status !== 'CANCELLED' && (
+                      <button className="btn" onClick={() => open('release', r, m.id)}>
+                        Débloquer
+                      </button>
+                    )}
+                  </div>
+                ))}
+              {cash && d.status !== 'CANCELLED' && r.balance > 0 && (
+                <button className="btn primary" onClick={() => open('payment', r)}>
+                  <Plus />
+                  Paiement
+                </button>
+              )}
+            </section>
+          )}
+          {extras('deals', d)}
+        </>
+      )}
+    </div>
+  )
+}

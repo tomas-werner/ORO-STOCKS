@@ -1,0 +1,212 @@
+import ExcelJS from 'exceljs'
+import Papa from 'papaparse'
+import yauzl from 'yauzl'
+import { z } from 'zod'
+import { units, logs } from '../../db/schema'
+import { allow, check, Fault, norm, can } from '../shared'
+import { dataRows, columns, display } from '../model'
+import { snapshot } from './read'
+import type { Tx, Actor } from './db'
+import { unitInput } from './actions'
+import { noStore } from './http'
+async function sizeCheck(b: Buffer) {
+  return new Promise<void>((ok, fail) => {
+    const reject = () => fail(new Fault('Archive Excel trop volumineuse ou invalide'))
+    yauzl.fromBuffer(b, { lazyEntries: true }, (err, zip) => {
+      if (err || !zip) return reject()
+      let total = 0,
+        count = 0
+      zip.on('error', reject)
+      zip.on('end', ok)
+      zip.on('entry', (e) => {
+        total += e.uncompressedSize
+        if (total > 30e6 || ++count > 400 || e.isEncrypted()) {
+          zip.close()
+          reject()
+          return
+        }
+        zip.readEntry()
+      })
+      zip.readEntry()
+    })
+  })
+}
+export async function parseUnits(file: File, project: string) {
+  check(
+    file instanceof File && file.size > 0 && file.size <= 5000000,
+    'Sélectionnez un fichier CSV ou XLSX de 5 Mo au maximum',
+  )
+  let rows: string[][] = []
+  if (file.name.toLowerCase().endsWith('.csv')) {
+    const result = Papa.parse<string[]>(await file.text(), {
+      skipEmptyLines: 'greedy',
+      delimitersToGuess: [';', ',', '\t'],
+      preview: 2002,
+    })
+    check(!result.errors.length, 'Format CSV invalide. Vérifiez le séparateur et les lignes.')
+    rows = result.data
+  } else {
+    check(file.name.toLowerCase().endsWith('.xlsx'), 'Format attendu .csv ou .xlsx')
+    const b = Buffer.from(await file.arrayBuffer())
+    await sizeCheck(b)
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(new Uint8Array(b).buffer).catch(() => {
+      throw new Fault('Classeur Excel illisible')
+    })
+    const sheet = book.worksheets[0]
+    check(sheet && sheet.rowCount <= 2001, 'Première feuille vide ou supérieure à 2 000 lots')
+    sheet.eachRow((row) => {
+      const line: string[] = []
+      row.eachCell({ includeEmpty: true }, (cell, col) => {
+        check(col <= 50 && !cell.formula, 'Au maximum 50 colonnes et aucune formule')
+        line.push(cell.text.trim())
+      })
+      if (line.some((s) => s)) rows.push(line)
+    })
+  }
+  check(rows.length >= 2 && rows.length <= 2001, 'Entre 1 et 2 000 lots par import')
+  const alias: Record<string, string> = {
+    lot: 'lot_code',
+    type: 'kind',
+    'titre foncier': 'tf_individuel',
+    surface: 'area',
+    'surface (m²)': 'area',
+    'prix de base': 'base_price',
+  }
+  const keys = rows.shift()!.map((h) => alias[norm(h)] || norm(h))
+  check(
+    new Set(keys).size === keys.length &&
+      ['lot_code', 'kind', 'area', 'base_price'].every((k) => keys.includes(k)) &&
+      keys.every((k) => ['lot_code', 'tf_individuel', 'kind', 'area', 'base_price'].includes(k)),
+    'En-têtes attendus : lot_code, tf_individuel, kind, area, base_price',
+  )
+  return rows.map((row, i) => {
+    const values = Object.fromEntries(keys.map((k, j) => [k, row[j]?.trim()]))
+    for (const k of ['area', 'base_price']) values[k] = values[k]?.replace(/\s/g, '')
+    const u = unitInput.safeParse({ ...values, project_id: project })
+    check(
+      u.success,
+      'Ligne ' +
+        (i + 2) +
+        ' incorrecte, champ ' +
+        (u.error?.issues[0]?.path[0]?.toString() || 'inconnu'),
+    )
+    return u.data
+  })
+}
+export async function importUnits(tx: Tx, user: Actor, rows: Awaited<ReturnType<typeof parseUnits>>) {
+  allow(user.role, 'JURIDIQUE')
+  await tx.insert(units).values(rows.map((r) => ({ ...r, tenant_id: user.tenant_id })))
+  return { count: rows.length }
+}
+export function csv(rows: (number | string)[][]) {
+  return (
+    '\uFEFF' +
+    Papa.unparse(
+      rows.map((r) =>
+        r.map((v) => (typeof v === 'string' && /^[\s]*[=+@-]|^[\t\r\n]/.test(v) ? "'" + v : v)),
+      ),
+      { delimiter: ';', newline: '\r\n' },
+    )
+  )
+}
+export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
+  const x = z
+    .object({
+      grid: z.enum(['units', 'deals', 'vault', 'finance']),
+      format: z.enum(['csv', 'xlsx']),
+      hidden: z.array(z.string()).max(500),
+      ids: z.array(z.uuid()).max(20000),
+    })
+    .parse(input)
+  allow(user.role, 'DAF', x.grid === 'finance' ? 'COMPTABLE' : 'JURIDIQUE')
+  const data = await snapshot(tx, user, [])
+  const cols = columns(data, x.grid).filter((c) => !x.hidden.includes(c.id))
+  check(cols.length, 'Aucune colonne visible')
+  const pool = new Map(dataRows(data)[x.grid].map((r) => [r.id, r]))
+  const selected = Array.from(new Set(x.ids)).map((id) => {
+    const r = pool.get(id)
+    check(r, 'Ligne inaccessible', 403)
+    return r
+  })
+  const list = [cols.map((c) => c.title), ...selected.map((r) => cols.map((c) => display(c, r)))]
+  const headers = {
+    ...noStore,
+    'Content-Disposition': 'attachment; filename="ORO-STOCKS-' + x.grid + '.' + x.format + '"',
+  }
+  await tx
+    .insert(logs)
+    .values({
+      tenant_id: user.tenant_id,
+      actor_id: user.id,
+      entity: x.grid,
+      action: 'EXPORT',
+      details: { format: x.format, rows: selected.length },
+    })
+  if (x.format === 'csv')
+    return new Response(csv(list), {
+      headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' },
+    })
+  const book = new ExcelJS.Workbook()
+  function add(name: string, rows: (number | string)[][]) {
+    const sh = book.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] })
+    sh.addRows(rows)
+    sh.columns.forEach((c, i) => {
+      c.width = Math.min(48, Math.max(14, ...rows.slice(0, 200).map((r) => String(r[i]).length + 4)))
+    })
+    sh.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length, column: rows[0].length } }
+    sh.getRow(1).height = 23
+    sh.getRow(1).eachCell((c) => {
+      c.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF193B58' } }
+      c.alignment = { vertical: 'middle' }
+    })
+    return sh
+  }
+  const sh = add('ORO STOCKS', list)
+  cols.forEach((c, i) => {
+    if (c.format === 'money' || c.format === 'area') sh.getColumn(i + 1).numFmt = '#,##0.00'
+  })
+  if (x.grid === 'finance' && can(user.role, 'COMPTABLE', 'DAF')) {
+    const map = new Map(selected.map((r) => [r.id, r]))
+    add('Paiements', [
+      [
+        'Projet',
+        'Lot',
+        'Acquéreur',
+        'Référence',
+        'Date',
+        'Mode',
+        'TTC',
+        'Taux TVA (%)',
+        'TVA',
+        'Séquestre initial',
+        'Débloqué le',
+      ],
+      ...data.payments
+        .filter((m) => map.has(m.deal_id))
+        .map((m) => {
+          const r = map.get(m.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            m.reference,
+            m.paid_at,
+            m.method,
+            +m.amount,
+            +m.vat_rate,
+            +m.vat_amount,
+            m.is_escrow ? 'Oui' : 'Non',
+            m.released_at || '',
+          ]
+        }),
+    ])
+  }
+  return new Response(new Uint8Array(await book.xlsx.writeBuffer()), {
+    headers: {
+      ...headers,
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+  })
+}

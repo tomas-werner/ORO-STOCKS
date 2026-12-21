@@ -1,0 +1,479 @@
+'use client'
+import React, { useEffect, useRef, useState } from 'react'
+import { X, ArrowLeft } from 'lucide-react'
+import { type Dialog, useApp } from './context'
+import { can, kinds, roles, scopes, types, label, today, money } from '../lib/shared'
+import { columns, stat, type Grid } from '../lib/model'
+import Detail from './Detail'
+type Choice = string | [string, string]
+type Spec = {
+  key: string
+  title: string
+  type?: string
+  value?: string | number | null
+  opts?: Choice[]
+  optional?: boolean
+  max?: string
+  disabled?: boolean
+}
+const titles: Record<string, string> = {
+  detail: 'Fiche détaillée',
+  columns: 'Colonnes & Vues',
+  act: 'Nouvel acte',
+  tracking: 'Dates et références',
+  validate: 'Valider l’acte',
+  upload: 'Déposer un PDF',
+  remind: 'Enregistrer une relance',
+  deal: 'Nouveau dossier',
+  unit: 'Ajouter un lot',
+  project: 'Projet',
+  notary: 'Notaire',
+  user: 'Compte autorisé',
+  field: 'Colonne personnalisée',
+  custom: 'Valeurs personnalisées',
+  payment: 'Saisir un paiement',
+  release: 'Débloquer le séquestre',
+  mortgage: 'Hypothèque et mainlevée',
+  import: 'Importer des lots',
+}
+function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
+  const common = {
+    id: 'ps-' + f.key,
+    name: f.key,
+    defaultValue: f.value ?? '',
+    required: !f.optional,
+    disabled: f.disabled,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange?.(e.target.value),
+  }
+  return (
+    <label className="control">
+      <span>
+        {f.title}
+        {f.optional && <small> · facultatif</small>}
+      </span>
+      {f.opts ? (
+        <select {...common}>
+          <option value="">Sélectionner</option>
+          {f.opts.map((x) => {
+            const [key, val] = typeof x === 'string' ? [x, label(x)] : x
+            return (
+              <option value={key} key={key}>
+                {val}
+              </option>
+            )
+          })}
+        </select>
+      ) : (
+        <input
+          {...common}
+          type={f.type || 'text'}
+          min={f.type === 'number' ? 0 : undefined}
+          max={f.max}
+          maxLength={f.type ? undefined : 140}
+          step={f.type === 'number' ? '0.01' : undefined}
+        />
+      )}
+    </label>
+  )
+}
+export default function Dialogs({ dialog }: { dialog: Dialog }) {
+  const { kind: k, id, entity, row: r } = dialog
+  const {
+    failure,
+    close,
+    open,
+    save,
+    data,
+    project,
+    rows,
+    role,
+    busy,
+    preview,
+    page,
+    hidden,
+    setHidden,
+    send,
+    run,
+  } = useApp()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [hide, changeHide] = useState(hidden),
+    [fieldType, setFieldType] = useState('TEXT')
+  const a = r?.a,
+    deal = r?.d
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  const p = data.projects.find((x) => x.id === id),
+    n = data.notaries.find((x) => x.id === id),
+    u = data.team.find((x) => x.id === id),
+    f = data.fields.find((x) => x.id === id)
+  const m = data.mortgages.find((x) => x.unit_id === r?.u.id && !x.released_at)
+  const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
+  const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
+  const cols = k === 'columns' ? columns(data, page as Grid) : []
+  const projects: Choice[] = data.projects.map((p) => [p.id, p.name])
+  const projectInput: Spec = {
+    key: k === 'import' ? 'project' : 'project_id',
+    title: 'Projet',
+    opts: projects,
+    value: project || projects[0]?.[0],
+  }
+  const status: Choice[] = [
+    ['yes', 'Oui'],
+    ['no', 'Non'],
+  ]
+  const list: Spec[] = []
+  const add = (key: string, title: string, value?: Spec['value'], optional = false, type?: string) =>
+    list.push({ key, title, value, optional, type })
+  const date = (key: string, title: string, value?: string | null, optional = true) =>
+    list.push({ key, title, type: 'date', value, optional, max: today() })
+  const number = (key: string, title: string, value?: Spec['value']) =>
+    add(key, title, value, false, 'number')
+  const select = (key: string, title: string, opts: Choice[], value?: Spec['value']) =>
+    list.push({ key, title, opts, value })
+  let note = ''
+  switch (k) {
+    case 'project':
+      add('name', 'Nom du programme', p?.name)
+      add('city', 'Ville', p?.city)
+      add('tf_mere', 'Titre foncier mère', p?.tf_mere)
+      break
+    case 'notary':
+      add('name', 'Étude / notaire', n?.name)
+      add('city', 'Ville', n?.city)
+      add('phone', 'Téléphone', n?.phone, true)
+      add('email', 'E-mail', n?.email, true, 'email')
+      break
+    case 'user':
+      add('name', 'Nom complet', u?.name)
+      add('email', 'Adresse Gmail', u?.email, false, 'email')
+      list[1].disabled = !!u
+      select('role', 'Rôle', [...roles], u?.role)
+      select('is_active', 'Accès actif', status, u?.is_active === false ? 'no' : 'yes')
+      note = 'Les droits sont relus à chaque requête. Une adresse existante met à jour son compte.'
+      break
+    case 'unit':
+      list.push(projectInput)
+      add('lot_code', 'Code du lot')
+      select('kind', 'Type de bien', [...kinds], kinds[0])
+      add('tf_individuel', 'Titre individuel', '', true)
+      number('area', 'Surface (m²)')
+      number('base_price', 'Prix de base TTC (DH)')
+      break
+    case 'deal':
+      select(
+        'unit_id',
+        'Lot disponible',
+        rows.units
+          .filter((q) => stat(q.u) === 'AVAILABLE')
+          .map((q) => [q.u.id, q.u.lot_code + ' · ' + q.p.name]),
+        r?.u.id,
+      )
+      add('client', 'Nom de l’acquéreur')
+      add('phone', 'Téléphone', '', true)
+      select(
+        'notary_id',
+        'Notaire',
+        data.notaries.map((n) => [n.id, n.name + ' · ' + n.city]),
+      )
+      number('agreed_price', 'Prix convenu TTC (DH)', r?.u.base_price)
+      add('compromis_deadline', 'Échéance du compromis', '', true, 'date')
+      if (can(role, 'JURIDIQUE')) date('sent_at', 'Premier envoi au notaire')
+      note =
+        'Le brouillon bloque immédiatement la réservation du lot. Renseignez la date d’envoi uniquement si le compromis est déjà transmis.'
+      break
+    case 'act':
+      date('sent_at', 'Date d’envoi · ' + label(entity!), today(), false)
+      if (entity === 'RESILIATION') {
+        add('cancellation_reason', 'Motif')
+        number('penalty_retained', 'Indemnité retenue (DH)', 0)
+        note =
+          'La demande remplace l’acte en cours. Les documents antérieurs restent consultables. Le lot sera libéré après validation de la DAF ou de l’administrateur.'
+      }
+      break
+    case 'tracking':
+      add('ref_number', 'Référence de l’acte', a?.ref_number, true)
+      date('signed_at', 'Date de signature', a?.signed_at)
+      date('registered_at', 'Enregistrement DGI', a?.registered_at)
+      date('received_at', 'Réception de la pièce', a?.received_at)
+      add('dgi_receipt_number', 'Numéro de reçu DGI', a?.dgi_receipt_number, true)
+      add('ancfcc_requisition_no', 'Réquisition ANCFCC', a?.ancfcc_requisition_no, true)
+      break
+    case 'remind':
+      date('reminded_at', 'Relance effectuée le', today(), false)
+      note =
+        'Cette date devient le point de départ du nouveau délai de 30 jours. L’envoi initial reste enregistré. Aucun courriel ne sera envoyé.'
+      break
+    case 'validate':
+      note =
+        'Confirmer la validation de « ' +
+        label(a!.act_type) +
+        ' » pour le lot ' +
+        r!.u.lot_code +
+        ' ? La pièce et les références deviendront définitives. Nouveau statut du lot · ' +
+        label(
+          (
+            {
+              COMPROMIS: 'COMPROMIS',
+              ACTE_VENTE: 'SOLD',
+              EXPEDITION: 'CLOSED',
+              RESILIATION: 'AVAILABLE',
+            } as Record<string, string>
+          )[a!.act_type],
+        )
+      break
+    case 'payment':
+      select(
+        'deal_id',
+        'Dossier',
+        rows.finance
+          .filter((q) => q.balance > 0 && q.d?.status !== 'CANCELLED')
+          .map((q) => [q.d!.id, q.u.lot_code + ' · ' + q.client + ' · ' + money(q.balance)]),
+        deal?.id,
+      )
+      date('paid_at', 'Date du versement', today(), false)
+      number('amount', 'Montant TTC (DH)')
+      number('vat_rate', 'Taux de TVA applicable (%)')
+      select('method', 'Mode de paiement', ['Virement', 'Chèque', 'Espèces', 'Crédit', 'Autre'])
+      add('reference', 'Référence bancaire / pièce')
+      select('is_escrow', 'Situation des fonds', [
+        ['yes', 'En séquestre chez le notaire'],
+        ['no', 'Encaissés par la société'],
+      ])
+      note = 'La TVA est extraite du montant TTC au taux saisi. Le séquestre est présenté séparément.'
+      break
+    case 'release':
+      date('released_at', 'Date du crédit bancaire', today(), false)
+      note = 'Le paiement passera du séquestre aux fonds encaissés. Cette opération est définitive.'
+      break
+    case 'mortgage':
+      add('bank', 'Banque', m?.bank)
+      add('reference', 'Référence de l’hypothèque', m?.reference)
+      date('requested_at', 'Demande de mainlevée', m?.requested_at)
+      date('released_at', 'Réception de la mainlevée', m?.released_at)
+      break
+    case 'field':
+      add('label', 'Libellé', f?.label)
+      number('sort_order', 'Ordre d’affichage', f?.sort_order ?? data.fields.length + 1)
+      if (f) select('is_archived', 'Colonne archivée', status, f.is_archived ? 'yes' : 'no')
+      else {
+        select('entity_type', 'Table concernée', [...scopes], 'units')
+        select('field_type', 'Type de données', [...types], fieldType)
+        if (fieldType === 'SELECT') add('options', 'Options séparées par une virgule')
+      }
+      break
+    case 'custom':
+      for (const def of defs) {
+        const v = previous?.[def.field_key],
+          t = def.field_type
+        list.push({
+          key: def.field_key,
+          title: def.label,
+          optional: true,
+          type: t === 'DATE' ? 'date' : t === 'NUMBER' ? 'number' : 'text',
+          opts: t === 'SELECT' ? def.options : t === 'BOOLEAN' ? status : undefined,
+          value: typeof v === 'boolean' ? (v ? 'yes' : 'no') : v,
+        })
+      }
+      break
+    case 'import':
+      list.push(projectInput)
+      note =
+        'Choisissez un CSV ou la première feuille d’un XLSX. Jusqu’à 2 000 lots, 5 Mo. Tout doublon annule l’import.'
+      break
+    case 'upload':
+      note =
+        'Une seule pièce PDF par acte, 10 Mo maximum. Son empreinte sera vérifiée avant le rattachement définitif.'
+      break
+  }
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const v = Object.fromEntries(Array.from(form, ([key, x]) => [key, String(x)])) as Record<
+      string,
+      string
+    >
+    if (k === 'columns') {
+      setHidden(hide)
+      if (v.name?.trim() && !preview)
+        await save({ action: 'view', entity_type: page, hidden: hide, name: v.name })
+      else close()
+      return
+    }
+    if (k === 'upload') {
+      const file = form.get('file') as File
+      return run(async () => {
+        if (file.size > 10 * 1024 * 1024 || file.size < 10) throw Error('Taille de PDF incorrecte')
+        const hash = Array.from(
+          new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
+        )
+          .map((n) => n.toString(16).padStart(2, '0'))
+          .join('')
+        const result = await (await send('documents/sign', { id: a!.id, hash })).json()
+        if (result.local) {
+          form.set('proof', JSON.stringify(result.proof))
+          await send('documents/confirm', form)
+        } else {
+          const direct = new FormData()
+          for (const [key, val] of Object.entries(result.params)) direct.append(key, String(val))
+          direct.append('file', file)
+          const uploaded = await fetch(result.url, { method: 'POST', body: direct })
+          if (!uploaded.ok) throw Error('Envoi Cloudinary refusé. Vérifiez la configuration du compte.')
+          await send('documents/confirm', result.proof)
+        }
+      }, 'PDF déposé et empreinte vérifiée')
+    }
+    if (k === 'import')
+      return run(async () => {
+        await send('import', form)
+      }, 'Lots importés')
+    const payload: Record<string, unknown> = { ...v, action: k }
+    if (id) payload.id = id
+    if (k === 'field') {
+      payload.sort_order = Number(v.sort_order)
+      if (f) payload.action = 'editField'
+      else payload.options = v.options?.split(',').map((o) => o.trim()) || []
+    }
+    for (const name of ['is_escrow', 'is_active', 'is_archived'])
+      if (v[name]) payload[name] = v[name] === 'yes'
+    if (k === 'user' && u) payload.email = u.email
+    if (['tracking', 'remind', 'validate'].includes(k)) payload.id = a!.id
+    if (k === 'act') {
+      payload.act_type = entity
+      payload.deal_id = deal!.id
+    }
+    if (k === 'mortgage') payload.unit_id = r!.u.id
+    if (k === 'deal' && !v.sent_at) delete payload.sent_at
+    if (k === 'custom') {
+      payload.entity_type = entity
+      payload.values = Object.fromEntries(
+        defs.map((s) => {
+          const val = v[s.field_key]
+          return [
+            s.field_key,
+            !val
+              ? null
+              : s.field_type === 'NUMBER'
+                ? Number(val)
+                : s.field_type === 'BOOLEAN'
+                  ? val === 'yes'
+                  : val,
+          ]
+        }),
+      )
+    }
+    await save(payload)
+  }
+  const detail = k === 'detail'
+  return (
+    <dialog
+      ref={ref}
+      className={detail ? 'drawer' : ''}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="dialogBody">
+        <div className="dialogHead">
+          {!detail && r && (
+            <button className="iconbtn" aria-label="Retour" onClick={() => open('detail', r)}>
+              <ArrowLeft />
+            </button>
+          )}
+          <h2>{titles[k]}</h2>
+          <button className="iconbtn" aria-label="Fermer" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {detail && r ? (
+          <Detail row={r} />
+        ) : (
+          <form onSubmit={submit}>
+            <div className="formfields">
+              {note && <p className="notice">{note}</p>}
+              {list.map((spec) => (
+                <Input
+                  key={spec.key}
+                  f={spec}
+                  onChange={spec.key === 'field_type' ? setFieldType : undefined}
+                />
+              ))}
+              {k === 'columns' && (
+                <>
+                  <div className="checkgrid">
+                    {cols.map((c) => (
+                      <label key={c.id}>
+                        <input
+                          type="checkbox"
+                          checked={!hide.includes(c.id)}
+                          disabled={c.id === 'lot'}
+                          onChange={() =>
+                            changeHide(
+                              hide.includes(c.id) ? hide.filter((h) => h !== c.id) : [...hide, c.id],
+                            )
+                          }
+                        />
+                        {c.title}
+                      </label>
+                    ))}
+                  </div>
+                  {!preview && (
+                    <Input
+                      f={{ key: 'name', title: 'Enregistrer la vue sous ce nom', optional: true }}
+                    />
+                  )}
+                  <small>La visibilité ne modifie aucune donnée.</small>
+                </>
+              )}
+              {k === 'import' && (
+                <a href="/modele-lots.csv" className="link" download>
+                  Télécharger le modèle CSV
+                </a>
+              )}
+              {['upload', 'import'].includes(k) && (
+                <label className="control">
+                  Fichier
+                  <input
+                    type="file"
+                    name="file"
+                    accept={k === 'import' ? '.xlsx,.csv' : 'application/pdf'}
+                    required
+                  />
+                </label>
+              )}
+            </div>
+            {failure && (
+              <p className="failure" role="alert">
+                {failure}
+              </p>
+            )}
+            <div className="dialogFooter">
+              <button className="btn" type="button" onClick={close}>
+                Annuler
+              </button>
+              <button type="submit" className="btn primary" disabled={busy}>
+                {busy
+                  ? 'Traitement…'
+                  : k === 'validate'
+                    ? 'Confirmer la validation'
+                    : k === 'columns'
+                      ? 'Appliquer'
+                      : k === 'upload'
+                        ? 'Déposer et vérifier'
+                        : k === 'import'
+                          ? 'Importer'
+                          : 'Enregistrer'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </dialog>
+  )
+}
