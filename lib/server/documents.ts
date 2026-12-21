@@ -81,7 +81,7 @@ export function pdfHash(bytes: Buffer) {
   )
   return sha(bytes)
 }
-async function remote(public_id: string, version: number) {
+export async function remote(public_id: string, version: number) {
   config()
   // Cette URL Cloudinary reste exclusivement côté serveur. Seul le ticket temporaire de l’application est transmis.
   const url = cloud.url(public_id, {

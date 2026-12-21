@@ -1,4 +1,4 @@
-lot_code;tf_individuel;kind;area;base_price
-E-001;32101/07;Appartement;85;950000
-E-002;32102/07;Commerce;125;1450000
-P-001;32103/07;Parking;14;100000
+lot_code;tf_individuel;kind;area;base_price;availability
+E-001;32101/07;Appartement;85;950000;Disponible
+E-002;32102/07;Commerce;125;1450000;Disponible
+P-001;32103/07;Parking;14;100000;Disponible

@@ -1,13 +1,19 @@
 import { NextRequest } from 'next/server'
 import { route } from '@/lib/server/http'
-import { allow } from '@/lib/shared'
+import { allow, check } from '@/lib/shared'
 import { scoped } from '@/lib/server/db'
-import { parseUnits, importUnits } from '@/lib/server/files'
+import { parseUnits } from '@/lib/server/files'
+import { inspectStock } from '@/lib/server/stock-check'
 export async function POST(req: NextRequest) {
   return route(req, async (p) => {
     await scoped(p, async (_, u) => allow(u.role, 'JURIDIQUE'))
     const form = await req.formData()
     const rows = await parseUnits(form.get('file') as File, String(form.get('project')))
-    return scoped(p, (tx, a) => importUnits(tx, a, rows))
+    const confirmation = form.get('confirmation')
+    if (confirmation !== null)
+      check(form.get('availableConfirmed') === 'on', 'Confirmez la disponibilité des lots.', 422)
+    return scoped(p, (tx, a) =>
+      inspectStock(tx, a, rows, confirmation === null ? null : String(confirmation)),
+    )
   })
 }

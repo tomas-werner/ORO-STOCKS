@@ -1,6 +1,6 @@
 # ORO STOCKS · Fiche de livraison et de décision
 
-**Version 1.0.2 · 21 décembre 2026 · Recette locale**
+**Version 1.0.3 · 21 décembre 2026 · Recette locale**
 
 Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le logo et les couleurs actuels sont provisoires. Pour intégrer ultérieurement la charte du client, modifier le composant Logo dans `components/context.tsx`, l’icône dans `app/icon.svg`, les variables et polices dans `app/globals.css`.
 
@@ -43,7 +43,7 @@ Deux adaptations sous licence MIT sont décrites avec leurs versions dans [le co
 
 ## Décisions confirmées et points ouverts
 
-1. Les six espaces sont conservés. Bâtiment et Étage restent facultatifs. Le fichier d’import initial reste à confirmer.
+1. Les six espaces sont conservés. Bâtiment et Étage restent facultatifs. La base interne sert de référence pour le rapprochement avec le relevé notarial. La grille de commercialisation validée doit confirmer les titres, surfaces, prix et disponibilités avant import.
 2. Les actions actuelles sont conservées suivant la matrice ci-dessus. Les actes validés, paiements et traces restent conservés.
 3. Confirmer le calcul des retards à partir de la dernière relance ou de l’envoi à défaut. Décider si le regroupement par notaire fait partie de la livraison.
 4. Faire valider les prix et paiements TTC, les taux par opération, le traitement des séquestres et les résiliations avec paiements par la DAF et le juridique. Les remboursements restent à rapprocher séparément.
@@ -54,5 +54,5 @@ Deux adaptations sous licence MIT sont décrites avec leurs versions dans [le co
 1. Présenter les six espaces avec les 96 lots fictifs. Pour les écritures, exécuter le parcours décrit dans [README](../README.md) sur la base locale persistante de recette.
 2. Valider les décisions ci-dessus. Ne modifier que les points confirmés, sans ajouter de module.
 3. Effectuer un import témoin puis rapprocher les quantités, titres et montants avec le fichier source. Contrôler les droits de chacun des cinq profils.
-4. Configurer une base Neon dédiée, Google OAuth et Cloudinary privé selon [le guide](DEPLOIEMENT.md). Vérifier l’isolement entre deux sociétés, le refus d’un Gmail inconnu et l’expiration de l’accès au PDF.
+4. Contrôler la base Neon dédiée et Cloudinary privé avec `npm run check:services`, puis activer Google OAuth selon [le guide](DEPLOIEMENT.md). Vérifier l’isolement entre deux sociétés, le refus d’un Gmail inconnu et l’expiration de l’accès au PDF.
 5. Rejouer [la recette](RECETTE.md), y compris la résiliation et l’export Excel. Vérifier la restauration et le serveur HTTPS avant les données réelles. Obtenir l’accord du client sur les résultats avant ouverture.

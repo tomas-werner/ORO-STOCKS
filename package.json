@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,6 +11,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "check:services": "node --import tsx scripts/services.ts",
     "db:migrate": "node --import tsx scripts/migrate.ts",
     "db:init": "node --import tsx scripts/init.ts",
     "db:seed": "node --import tsx scripts/seed.ts",

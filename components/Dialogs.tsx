@@ -95,6 +95,16 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     send,
     run,
   } = useApp()
+  const [report, setReport] = useState<{
+    project: string
+    tf: string
+    count: number
+    area: string
+    total: string
+    confirmation: string
+  }>()
+  const [inspecting, setInspecting] = useState(false)
+  const [issue, setIssue] = useState('')
   const ref = useRef<HTMLDialogElement>(null)
   const [hide, changeHide] = useState(hidden),
     [fieldType, setFieldType] = useState('TEXT')
@@ -281,7 +291,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'import':
       list.push(projectInput)
       note =
-        'Choisissez un CSV ou la première feuille d’un XLSX. Jusqu’à 2 000 lots, 5 Mo. Tout doublon annule l’import.'
+        'CSV ou première feuille XLSX · 2 000 lots, 5 Mo maximum. Importez uniquement des lots disponibles avec titre individuel et prix positif. Les ventes et compromis restent hors de cet import.'
       break
     case 'upload':
       note =
@@ -325,10 +335,30 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         }
       }, 'PDF déposé et empreinte vérifiée')
     }
-    if (k === 'import')
+    if (k === 'import') {
+      if (inspecting || busy) return
+      if (!report) {
+        setIssue('')
+        setInspecting(true)
+        try {
+          setReport(await (await send('import', form)).json())
+        } catch (err) {
+          setIssue((err as Error).message)
+        } finally {
+          setInspecting(false)
+        }
+        return
+      }
+      form.set('confirmation', report.confirmation)
       return run(async () => {
-        await send('import', form)
+        try {
+          await send('import', form)
+        } catch (err) {
+          setReport(undefined)
+          throw err
+        }
       }, 'Lots importés')
+    }
     const payload: Record<string, unknown> = { ...v, action: k }
     if (id) payload.id = id
     if (k === 'field') {
@@ -394,13 +424,21 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         {detail && r ? (
           <Detail row={r} />
         ) : (
-          <form onSubmit={submit}>
+          <form
+            onSubmit={submit}
+            onChange={(e) => {
+              if (k === 'import' && e.target.getAttribute('name') !== 'availableConfirmed') {
+                setIssue('')
+                setReport(undefined)
+              }
+            }}
+          >
             <div className="formfields">
               {note && <p className="notice">{note}</p>}
               {list.map((spec) => (
                 <Input
                   key={spec.key}
-                  f={spec}
+                  f={k === 'import' && inspecting ? { ...spec, disabled: true } : spec}
                   onChange={spec.key === 'field_type' ? setFieldType : undefined}
                 />
               ))}
@@ -442,12 +480,33 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                   <input
                     type="file"
                     name="file"
+                    disabled={inspecting}
                     accept={k === 'import' ? '.xlsx,.csv' : 'application/pdf'}
                     required
                   />
                 </label>
               )}
             </div>
+            {k === 'import' && issue && (
+              <p role="alert" className="failure">
+                {issue}
+              </p>
+            )}
+            {k === 'import' && report && (
+              <div className="notice" role="status">
+                <strong>
+                  {report.project} · TF mère {report.tf}
+                </strong>
+                <p>
+                  {report.count} lot(s) · {report.area} m² · {report.total} DH
+                </p>
+                <p>Aucune écriture effectuée. Vérifiez le total et les titres avant de confirmer.</p>
+                <label>
+                  <input type="checkbox" name="availableConfirmed" required /> Je confirme la
+                  disponibilité de tous les lots du fichier.
+                </label>
+              </div>
+            )}
             {failure && (
               <p className="failure" role="alert">
                 {failure}
@@ -457,7 +516,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
               <button className="btn" type="button" onClick={close}>
                 Annuler
               </button>
-              <button type="submit" className="btn primary" disabled={busy}>
+              <button type="submit" className="btn primary" disabled={busy || inspecting}>
                 {busy
                   ? 'Traitement…'
                   : k === 'validate'
@@ -467,7 +526,11 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                       : k === 'upload'
                         ? 'Déposer et vérifier'
                         : k === 'import'
-                          ? 'Importer'
+                          ? inspecting
+                            ? 'Contrôle…'
+                            : report
+                              ? 'Confirmer l’import'
+                              : 'Contrôler le fichier'
                           : 'Enregistrer'}
               </button>
             </div>

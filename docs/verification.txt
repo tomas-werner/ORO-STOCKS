@@ -1,90 +1,104 @@
-> oro-stocks@1.0.2 verify
+> oro-stocks@1.0.3 verify
 > npm run typecheck && npm test && npm run build
 
 
-> oro-stocks@1.0.2 typecheck
+> oro-stocks@1.0.3 typecheck
 > tsc --noEmit
 
 
-> oro-stocks@1.0.2 test
+> oro-stocks@1.0.3 test
 > node --import tsx --test --test-concurrency=1 tests/*.test.ts
 
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Migrations réentrantes et sélection du compte (880.731605ms)
+✔ Diagnostic PostgreSQL en lecture seule et refus du rôle propriétaire (766.529525ms)
+✔ Diagnostic PDF simulé : lecture signée, intégrité et refus des deux accès anonymes (7.276295ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Restauration physique locale et rapprochement des pièces fictives (1787.179771ms)
+✔ Migrations réentrantes et sélection du compte (710.607354ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Migration refusée pour une autre base, une autre branche Neon ou un rôle trop privilégié (672.690063ms)
+✔ Restauration physique locale et rapprochement des pièces fictives (1933.479869ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Notification PostgreSQL après validation pour la seule société concernée (952.149422ms)
+✔ Migration refusée pour une autre base, une autre branche Neon ou un rôle trop privilégié (870.600731ms)
+Migration appliquée 001_core.sql
+Migration appliquée 002_rules.sql
+Migration appliquée 003_realtime.sql
+✔ Notification PostgreSQL après validation pour la seule société concernée (927.793764ms)
+✔ Refus du statut vendu, du statut vide et des cellules sans titre (3.293539ms)
+Migration appliquée 001_core.sql
+Migration appliquée 002_rules.sql
+Migration appliquée 003_realtime.sql
+▶ Import HTTP avec vérification et confirmation signée
+  ✔ Refus du changement de projet, de prix ou de l’absence de confirmation (34.283389ms)
+  ✔ Blocage des doublons, titres absents et prix nuls (44.756467ms)
+  ✔ Une seule confirmation réussit et le titre est protégé entre projets (31.293847ms)
+✔ Import HTTP avec vérification et confirmation signée (937.499093ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 ▶ OAuth et contrat de signature Cloudinary hors réseau
-  ✔ Sélection entre deux sociétés autorisées sans mélange des projets (65.85943ms)
-  ✔ Ticket raw authenticated, répertoire et absence de secret côté navigateur (89.197706ms)
-✔ OAuth et contrat de signature Cloudinary hors réseau (1060.906856ms)
+  ✔ Sélection entre deux sociétés autorisées sans mélange des projets (50.490885ms)
+  ✔ Ticket raw authenticated, répertoire et absence de secret côté navigateur (52.076037ms)
+✔ OAuth et contrat de signature Cloudinary hors réseau (950.410811ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Recette locale durable : conservation après arrêt, écriture et PDF (1522.970224ms)
+✔ Recette locale durable : conservation après arrêt, écriture et PDF (1343.068804ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
-✔ Stock, dossiers et pièces de démonstration (1134.5014ms)
-✔ Délai strict, relance et réception (14.029994ms)
+✔ Stock, dossiers et pièces de démonstration (1332.255444ms)
+✔ Délai strict, relance et réception (16.605403ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 ▶ Transaction de bout en bout sur PostgreSQL
-  ✔ Gmail vérifié, liaison au sub et compte inactif (58.947721ms)
-  ✔ Routes HTTP, session, vérification de l’origine (22.77791ms)
-  ✔ RLS, clés inter-sociétés et révocation des droits (20.591023ms)
-  ✔ Huit réservations concurrentes, un dossier et un acquéreur (44.409167ms)
-  ✔ Saut d’étape et changement manuel du statut interdits (9.166155ms)
-  ✔ Réception, document, contrôle SHA-256 et URL temporaire (92.942268ms)
-  ✔ Séquestre, TVA TTC, déblocage unique et dépassement (35.043573ms)
-  ✔ Vente puis expédition, pas de revente après clôture (45.405004ms)
-  ✔ Résiliation soumise à la DAF et retour au stock (41.398323ms)
-  ✔ Colonnes typées, vues, export Excel / CSV et archivage (218.04908ms)
-  ✔ Imports CSV et XLSX atomiques (38.344654ms)
-  ✔ Journal protégé contre écrasement et suppression (23.859541ms)
-✔ Transaction de bout en bout sur PostgreSQL (1432.825812ms)
-ℹ tests 23
+  ✔ Gmail vérifié, liaison au sub et compte inactif (63.94705ms)
+  ✔ Routes HTTP, session, vérification de l’origine (29.137176ms)
+  ✔ RLS, clés inter-sociétés et révocation des droits (42.713828ms)
+  ✔ Huit réservations concurrentes, un dossier et un acquéreur (69.691288ms)
+  ✔ Saut d’étape et changement manuel du statut interdits (17.239386ms)
+  ✔ Réception, document, contrôle SHA-256 et URL temporaire (102.041682ms)
+  ✔ Séquestre, TVA TTC, déblocage unique et dépassement (50.848272ms)
+  ✔ Vente puis expédition, pas de revente après clôture (41.439226ms)
+  ✔ Résiliation soumise à la DAF et retour au stock (35.06937ms)
+  ✔ Colonnes typées, vues, export Excel / CSV et archivage (143.212426ms)
+  ✔ Imports CSV et XLSX atomiques (34.019818ms)
+  ✔ Journal protégé contre écrasement et suppression (19.37151ms)
+✔ Transaction de bout en bout sur PostgreSQL (1560.715065ms)
+ℹ tests 30
 ℹ suites 0
-ℹ pass 23
+ℹ pass 30
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 16193.74722
+ℹ duration_ms 20437.840448
 
-> oro-stocks@1.0.2 build
+> oro-stocks@1.0.3 build
 > next build --webpack
 
 ▲ Next.js 16.5.3 (webpack)
-✓ Running next.config.mjs took 17ms
+✓ Running next.config.mjs took 15ms
 - Experiments (use with caution):
   · cpus: 2
 
   Creating an optimized production build ...
-✓ Compiled successfully in 3.1s
+✓ Compiled successfully in 3.0s
   Running TypeScript ...
-  Finished TypeScript in 3.8s ...
+  Finished TypeScript in 3.0s ...
   Collecting page data using 2 workers ...
   Generating static pages using 2 workers (0/10) ...
   Generating static pages using 2 workers (2/10)
   Generating static pages using 2 workers (4/10)
   Generating static pages using 2 workers (7/10)
-✓ Generating static pages using 2 workers (10/10) in 136ms
+✓ Generating static pages using 2 workers (10/10) in 158ms
   Finalizing page optimization ...
   Collecting build traces ...
 

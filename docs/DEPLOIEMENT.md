@@ -32,6 +32,14 @@ Renseigner `ADMIN_EMAIL` avec le compte Gmail de l’administrateur réel autori
 
 Le chargement `npm run db:seed` est volontairement réservé à une base jetable vide nommée `oro_stocks_demo`. Le mode `npm run demo` l’effectue déjà dans une instance jetable. Ne pas utiliser les comptes de démonstration pour l’exploitation.
 
+## Contrôler les services sans OAuth
+
+Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Aucun identifiant Google ni accès propriétaire ne sont nécessaires.
+
+- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 13 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
+- Pour Cloudinary, renseigner les trois variables `CLOUDINARY_*` et les paramètres d’un PDF fictif déjà déposé en raw/authenticated. Utiliser pour `CHECK_PDF_ID` le public_id complet sous `immo/` avec son extension, pour `CHECK_PDF_VERSION` le numéro de version sans préfixe et pour `CHECK_PDF_SHA256` les 64 caractères hexadécimaux produits par `sha256sum temoin.pdf`. Le contrôle compare le PDF signé à cette empreinte et exige un refus HTTP 401, 403 ou 404 sur les deux URL sans signature.
+- Les contrôles sont indépendants. Une configuration incomplète ou un échec produit un code de sortie non nul. Aucun fichier n’est créé sur le compte. Retirer les trois variables `CHECK_PDF_*` du processus web. L’essai du parcours de dépôt et de l’expiration du lien applicatif reste à faire avec un utilisateur authentifié.
+
 ## 2. Activer les connexions réelles
 
 1. Dans Google Cloud, créer un client OAuth de type application web et configurer l’écran de consentement. Enregistrer exactement `https://stock.example.ma/api/auth/callback/google` avec le domaine retenu. Pour le serveur de développement utiliser `http://localhost:3000/api/auth/callback/google`. Compléter `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. En mode test, inscrire les comptes de test côté Google.

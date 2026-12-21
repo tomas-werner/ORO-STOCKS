@@ -72,16 +72,27 @@ export async function parseUnits(file: File, project: string) {
     surface: 'area',
     'surface (m²)': 'area',
     'prix de base': 'base_price',
+    disponibilite: 'availability',
+    statut: 'availability',
+    status: 'availability',
   }
   const keys = rows.shift()!.map((h) => alias[norm(h)] || norm(h))
   check(
     new Set(keys).size === keys.length &&
       ['lot_code', 'kind', 'area', 'base_price'].every((k) => keys.includes(k)) &&
-      keys.every((k) => ['lot_code', 'tf_individuel', 'kind', 'area', 'base_price'].includes(k)),
+      keys.every((k) =>
+        ['lot_code', 'tf_individuel', 'kind', 'area', 'base_price', 'availability'].includes(k),
+      ),
     'En-têtes attendus : lot_code, tf_individuel, kind, area, base_price',
   )
   return rows.map((row, i) => {
+    check(row.length <= keys.length, 'Cellule sans en-tête à la ligne ' + (i + 2))
     const values = Object.fromEntries(keys.map((k, j) => [k, row[j]?.trim()]))
+    if (keys.includes('availability'))
+      check(
+        ['disponible', 'available'].includes(norm(values.availability || '')),
+        'Ligne ' + (i + 2) + ' : disponibilité non confirmée. Aucun lot ajouté.',
+      )
     for (const k of ['area', 'base_price']) values[k] = values[k]?.replace(/\s/g, '')
     const u = unitInput.safeParse({ ...values, project_id: project })
     check(
@@ -134,15 +145,13 @@ export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
     ...noStore,
     'Content-Disposition': 'attachment; filename="ORO-STOCKS-' + x.grid + '.' + x.format + '"',
   }
-  await tx
-    .insert(logs)
-    .values({
-      tenant_id: user.tenant_id,
-      actor_id: user.id,
-      entity: x.grid,
-      action: 'EXPORT',
-      details: { format: x.format, rows: selected.length },
-    })
+  await tx.insert(logs).values({
+    tenant_id: user.tenant_id,
+    actor_id: user.id,
+    entity: x.grid,
+    action: 'EXPORT',
+    details: { format: x.format, rows: selected.length },
+  })
   if (x.format === 'csv')
     return new Response(csv(list), {
       headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' },

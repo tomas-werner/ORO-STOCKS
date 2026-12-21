@@ -1,0 +1,81 @@
+import { createHmac } from 'node:crypto'
+import { and, eq, inArray, or } from 'drizzle-orm'
+import { projects, units } from '../../db/schema'
+import { allow, check, asCents } from '../shared'
+import type { Tx, Actor } from './db'
+import { parseUnits, importUnits } from './files'
+type Batch = Awaited<ReturnType<typeof parseUnits>>
+export async function inspectStock(tx: Tx, user: Actor, rows: Batch, confirmation: string | null) {
+  allow(user.role, 'JURIDIQUE')
+  const project = rows[0]?.project_id
+  check(project && rows.every((r) => r.project_id === project), 'Projet manquant ou incohérent')
+  const [p] = await tx
+    .select()
+    .from(projects)
+    .where(and(eq(projects.tenant_id, user.tenant_id), eq(projects.id, project)))
+    .for('share')
+  check(p, 'Projet inconnu pour cette société', 404)
+  const codes = new Map<string, number>(),
+    titles = new Map<string, number>()
+  let cents = 0n,
+    area = 0n
+  for (const [index, u] of rows.entries()) {
+    const line = index + 2
+    check(!codes.has(u.lot_code), 'Lot répété aux lignes ' + codes.get(u.lot_code) + ' et ' + line, 409)
+    codes.set(u.lot_code, line)
+    check(u.tf_individuel, 'Titre foncier manquant à la ligne ' + line)
+    check(
+      !titles.has(u.tf_individuel),
+      'Titre répété aux lignes ' + titles.get(u.tf_individuel) + ' et ' + line,
+      409,
+    )
+    titles.set(u.tf_individuel, line)
+    check(Number(u.base_price) > 0, 'Prix manquant ou nul à la ligne ' + line)
+    cents += BigInt(asCents(u.base_price))
+    area += BigInt(asCents(u.area))
+  }
+  const [conflict] = await tx
+    .select({ lot: units.lot_code, tf: units.tf_individuel, project: units.project_id })
+    .from(units)
+    .where(
+      and(
+        eq(units.tenant_id, user.tenant_id),
+        or(
+          and(eq(units.project_id, project), inArray(units.lot_code, [...codes.keys()])),
+          inArray(units.tf_individuel, [...titles.keys()]),
+        ),
+      ),
+    )
+    .limit(1)
+  if (conflict) {
+    const line = (conflict.tf && titles.get(conflict.tf)) || codes.get(conflict.lot)
+    check(false, 'Ligne ' + line + ' : lot ou titre déjà enregistré. Aucun lot ajouté.', 409)
+  }
+  const secret = process.env.AUTH_SECRET
+  check(secret, 'Secret de session manquant', 503)
+  const now = Math.floor(Date.now() / 1000)
+  const sign = (end: number) =>
+    createHmac('sha256', secret)
+      .update(JSON.stringify(['stock', user.id, user.tenant_id, p.id, p.name, p.tf_mere, end, rows]))
+      .digest('hex')
+  if (confirmation === null) {
+    const end = now + 600
+    const decimal = (n: bigint) =>
+      String(n / 100n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + String(n % 100n).padStart(2, '0')
+    return {
+      project: p.name,
+      tf: p.tf_mere,
+      count: rows.length,
+      total: decimal(cents),
+      area: decimal(area),
+      confirmation: end + '.' + sign(end),
+    }
+  }
+  const end = Number(confirmation.split('.')[0])
+  check(
+    Number.isSafeInteger(end) && end > now && end <= now + 600 && confirmation === end + '.' + sign(end),
+    'Contrôle expiré ou données modifiées. Recommencez le contrôle.',
+    409,
+  )
+  return importUnits(tx, user, rows)
+}

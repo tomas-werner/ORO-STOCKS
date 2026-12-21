@@ -2,7 +2,7 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.2 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.3 est un MVP à installer et à valider sur vos comptes de recette.
 
 ## Installation locale durable
 
@@ -21,6 +21,12 @@ Sauvegarder le dossier complet `~/.oro-stocks/recette-v1` après arrêt du serve
 Pour une session jetable distincte, utiliser `npm run demo`. Pour l’exploitation avec les comptes réels, suivre le [guide de déploiement](docs/DEPLOIEMENT.md).
 
 La visite en lecture seule présente 96 lots, 36 dossiers et 4 programmes fictifs. Lancer `npm run build:preview` pour produire la visite dans `.local/visite`. Le dépôt de PDF, les écritures et les exports Excel sont disponibles dans l’application Next.js.
+
+## Contrôler le stock avant import
+
+Dans **Stock & Lots**, choisir le projet et le [modèle CSV](public/modele-lots.csv). Le bouton **Contrôler le fichier** affiche la référence du projet, le TF mère, le nombre de lots et les totaux de surface et de prix. Vérifier ces chiffres et la disponibilité de chaque lot sur un état approuvé avant de cocher la confirmation. Seul **Confirmer l’import** ajoute les lots. Un lot dont le statut est incertain reste hors du fichier.
+
+Les [règles d’import](docs/EXPLOITATION.md) précisent les formats acceptés. La commande de [contrôle des services](docs/DEPLOIEMENT.md) peut être utilisée avant de configurer Google.
 
 ## Premier essai conseillé
 

@@ -1,6 +1,6 @@
 # Recette technique du 21 décembre 2026
 
-**Résultat local** — 23 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 30 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
@@ -17,6 +17,9 @@
 | PDF | Ticket de dépôt Cloudinary généré hors réseau, contrôle local de contenu, refus d’un fichier différent et d’un lien périmé |
 | Comptabilité | Séquestre, déblocage, double déblocage refusé, TVA et contrôle du prix |
 | Fichiers | Import CSV et XLSX, annulation d’un import en doublon, colonnes typées et archivées, export Excel relu et comparé |
+| Contrôle d’import | Le premier envoi laisse le stock inchangé. Les changements de projet ou de prix, les titres en double, le statut vendu et la confirmation manquante sont refusés. |
+| Volume, essai complémentaire | Contrôle de 2 000 lots fictifs, confirmation, export XLSX et relecture de 1 900 001 000 DH. Le fichier de 2 001 lots est rejeté. |
+| Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
 | Journal | Tentatives de suppression et de vidage rejetées |
 | Navigateur | Six onglets consultés. Filtre de projet de 96 à 24 lots, 5 dossiers en retard. Ajout d’un lot temporaire, brouillon commercial, retrait du disponible et lecture par le service juridique |
 
@@ -27,7 +30,7 @@ Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune al
 - [ ] Appliquer les migrations sur une base Neon de recette, vérifier les privilèges du rôle d’exécution et reproduire le test de concurrence et d’isolement sur deux sociétés.
 - [ ] Tester le consentement OAuth et le retour Google avec un compte réel autorisé, un compte exclu et une désactivation en cours de session.
 - [ ] Charger un PDF sans données personnelles vers Cloudinary, vérifier le refus de lecture publique, la remise signée, l’intégrité et l’expiration du lien applicatif.
-- [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. L’image Docker et le workflow GitHub Actions sont fournis, à exécuter sur leurs environnements cibles.
+- [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. Valider l’image Docker si elle est retenue pour le serveur.
 - [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.
 - [ ] Exécuter un essai métier complet par rôle avec les fichiers Excel de recette puis rapprocher les totaux avec la comptabilité.
 
