@@ -37,6 +37,10 @@ const titles: Record<string, string> = {
   release: 'Débloquer le séquestre',
   mortgage: 'Hypothèque et mainlevée',
   import: 'Importer des lots',
+  correctUnit: 'Corriger le lot',
+  correctDeal: 'Corriger le dossier',
+  correctPayment: 'Corriger le paiement',
+  archive: 'Archiver / restaurer',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -127,7 +131,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
   const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
   const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
   const cols = k === 'columns' ? columns(data, page as Grid) : []
-  const projects: Choice[] = data.projects.map((p) => [p.id, p.name])
+  const projects: Choice[] = data.projects.filter((p) => !p.archived_at).map((p) => [p.id, p.name])
   const projectInput: Spec = {
     key: k === 'import' ? 'project' : 'project_id',
     title: 'Projet',
@@ -206,7 +210,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       select(
         'notary_id',
         'Notaire',
-        data.notaries.map((n) => [n.id, n.name + ' · ' + n.city]),
+        data.notaries.filter((n) => !n.archived_at).map((n) => [n.id, n.name + ' · ' + n.city]),
       )
       number('agreed_price', 'Prix convenu TTC (DH)', r?.u.base_price)
       add('compromis_deadline', 'Échéance du compromis', '', true, 'date')
@@ -308,6 +312,31 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         })
       }
       break
+    case 'correctUnit':
+      number('area', 'Surface corrigée (m²)', r?.u.area)
+      number('base_price', 'Prix de base corrigé TTC (DH)', r?.u.base_price)
+      add('reason', 'Motif de la correction')
+      note = 'Correction tracée dans le journal d’audit avec les anciennes valeurs. Lot non disponible : DAF ou administrateur uniquement.'
+      break
+    case 'correctDeal':
+      add('client', 'Nom de l’acquéreur', r?.client)
+      add('phone', 'Téléphone', data.clients.find((c) => c.id === deal?.client_id)?.phone, true)
+      number('agreed_price', 'Prix convenu corrigé TTC (DH)', deal?.agreed_price)
+      add('reason', 'Motif de la correction')
+      note = 'Réservé à la DAF ou à l’administrateur. Le prix corrigé ne peut pas être inférieur aux paiements déjà enregistrés.'
+      break
+    case 'correctPayment': {
+      const m = data.payments.find((x) => x.id === id)
+      number('amount', 'Montant corrigé TTC (DH)', m?.amount)
+      add('reason', 'Motif de la correction')
+      note = 'La TVA est recalculée automatiquement. Paiement déjà encaissé : DAF ou administrateur uniquement.'
+      break
+    }
+    case 'archive':
+      select('archived', 'État', [['yes', 'Archivé'], ['no', 'Actif']], (entity === 'project' ? p?.archived_at : entity === 'notary' ? n?.archived_at : null) ? 'yes' : 'no')
+      add('reason', 'Motif')
+      note = 'L’archivage masque l’élément des listes de saisie et conserve tout l’historique. Refusé si des dossiers sont en cours.'
+      break
     case 'import':
       list.push(projectInput)
       note =
@@ -395,6 +424,10 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     if (k === 'unit') payload.availableConfirmed = v.availableConfirmed === 'on'
     if (k === 'user' && u) payload.email = u.email
     if (['tracking', 'remind', 'validate'].includes(k)) payload.id = a!.id
+    if (k === 'correctUnit') payload.id = r!.u.id
+    if (k === 'correctDeal') payload.id = deal!.id
+    if (k === 'correctPayment') payload.id = id
+    if (k === 'archive') { payload.id = id; payload.entity = dialog.entity; payload.archived = v.archived === 'yes' }
     if (k === 'act') {
       payload.act_type = entity
       payload.deal_id = deal!.id
@@ -492,6 +525,12 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                     />
                   )}
                   <small>La visibilité ne modifie aucune donnée.</small>
+                  {data.views.filter((v) => v.entity_type === page).map((v) => (
+                    <div className="listline" key={v.id}>
+                      <span>{v.name}</span>
+                      <button type="button" className="btn" onClick={() => open('archive', undefined, v.id, 'view')}>Archiver la vue</button>
+                    </div>
+                  ))}
                 </>
               )}
               {k === 'import' && !preview && (

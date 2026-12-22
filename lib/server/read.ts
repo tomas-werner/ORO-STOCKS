@@ -114,7 +114,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     views: await tx
       .select()
       .from(views)
-      .where(and(eq(views.tenant_id, t), eq(views.user_id, id)))
+      .where(and(eq(views.tenant_id, t), eq(views.user_id, id), isNull(views.archived_at)))
       .orderBy(views.name),
     team,
     devices: admin

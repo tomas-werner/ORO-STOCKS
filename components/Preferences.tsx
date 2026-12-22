@@ -19,13 +19,13 @@ export default function Preferences() {
       id: p.id,
       name: p.name,
       sub: p.city,
-      status: 'TF mère · ' + p.tf_mere,
+      status: (p.archived_at ? 'Archivé · ' : '') + 'TF mère · ' + p.tf_mere, archived: !!p.archived_at,
     })),
     notary: data.notaries.map((n) => ({
       id: n.id,
       name: n.name,
       sub: [n.email, n.phone].filter(Boolean).join(' · '),
-      status: n.city,
+      status: (n.archived_at ? 'Archivé · ' : '') + n.city, archived: !!n.archived_at,
     })),
     user: data.team.map((u) => ({
       id: u.id,
@@ -252,13 +252,16 @@ export default function Preferences() {
                 </div>
                 <span className="badge">{r.status}</span>
                 {!preview && (
-                  <button
-                    className="iconbtn"
-                    aria-label={'Modifier ' + r.name}
-                    onClick={() => open(tab, undefined, r.id)}
-                  >
-                    <Pencil />
-                  </button>
+                  <>
+                    <button className="iconbtn" aria-label={'Modifier ' + r.name} onClick={() => open(tab, undefined, r.id)}>
+                      <Pencil />
+                    </button>
+                    {(tab === 'project' || tab === 'notary') && (
+                      <button className="btn" onClick={() => open('archive', undefined, r.id, tab)}>
+                        {'archived' in r && r.archived ? 'Restaurer' : 'Archiver'}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             ))}

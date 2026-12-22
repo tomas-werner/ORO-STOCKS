@@ -43,7 +43,13 @@ export const devices = pgTable('access_devices', {
     .default(sql`now() + interval '90 days'`),
   revoked_at: time(),
 })
-export const projects = pgTable('projects', { ...base(), name: t(), city: t(), tf_mere: t() })
+export const projects = pgTable('projects', {
+  ...base(),
+  name: t(),
+  city: t(),
+  tf_mere: t(),
+  archived_at: time(),
+})
 export const units = pgTable('units', {
   ...base(),
   project_id: u(),
@@ -63,6 +69,7 @@ export const notaries = pgTable('notaries', {
   city: t(),
   email: text(),
   phone: text(),
+  archived_at: time(),
 })
 export const deals = pgTable('deals', {
   ...base(),
@@ -136,6 +143,7 @@ export const views = pgTable('saved_views', {
   name: t(),
   entity_type: t(),
   hidden: jsonb().$type<string[]>().notNull(),
+  archived_at: time(),
 })
 export const logs = pgTable('audit_logs', {
   ...base(),

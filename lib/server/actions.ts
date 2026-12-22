@@ -16,6 +16,7 @@ import {
   views,
   encumbrances,
   payments,
+  logs,
 } from '../../db/schema'
 import { allow, check, today, kinds, roles, scopes, types, stages, norm } from '../shared'
 import type { Tx, Actor } from './db'
@@ -52,6 +53,7 @@ export const unitInput = z.object({
   area: positive.refine((n) => Number(n) < 1e8),
   base_price: amount,
 })
+const reason = z.string().trim().min(3).max(300)
 const entity = z.enum(scopes)
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('project'), id: id.optional(), name: txt, city: txt, tf_mere: txt }),
@@ -155,6 +157,29 @@ const command = z.discriminatedUnion('action', [
     ),
   }),
   z.object({
+    action: z.literal('correctUnit'),
+    id,
+    area: positive.refine((n) => Number(n) < 1e8),
+    base_price: amount,
+    reason,
+  }),
+  z.object({
+    action: z.literal('correctDeal'),
+    id,
+    agreed_price: positive,
+    client: txt,
+    phone: opt,
+    reason,
+  }),
+  z.object({ action: z.literal('correctPayment'), id, amount: positive, reason }),
+  z.object({
+    action: z.literal('archive'),
+    entity: z.enum(['project', 'notary', 'view']),
+    id,
+    archived: z.boolean(),
+    reason,
+  }),
+  z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
     name: txt,
@@ -194,6 +219,24 @@ const coreNames = [
 ]
 function labelCheck(value: string) {
   check(!coreNames.map(norm).includes(norm(value)), 'Ce libellé est réservé au socle métier')
+}
+async function trace(
+  tx: Tx,
+  actor: Actor,
+  entity: string,
+  record_id: string,
+  reason: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) {
+  await tx.insert(logs).values({
+    tenant_id: actor.tenant_id,
+    actor_id: actor.id,
+    action: 'CORRECTION',
+    entity,
+    record_id,
+    details: { reason, before, after },
+  })
 }
 export async function execute(tx: Tx, actor: Actor, input: unknown) {
   const x = command.parse(input)
@@ -471,6 +514,122 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .returning({ id: table.id }),
       )
     }
+    case 'correctUnit': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [before] = await tx
+        .select()
+        .from(units)
+        .where(and(eq(units.id, x.id), eq(units.tenant_id, tenant_id)))
+        .for('update')
+      check(before, 'Lot introuvable', 409)
+      if (before.status !== 'AVAILABLE') allow(role, 'DAF')
+      const entry = changed(
+        await tx
+          .update(units)
+          .set({ area: x.area, base_price: x.base_price })
+          .where(and(eq(units.id, x.id), eq(units.tenant_id, tenant_id)))
+          .returning(),
+      )
+      await trace(tx, actor, 'units', x.id, x.reason,
+        { area: before.area, base_price: before.base_price },
+        { area: entry.area, base_price: entry.base_price })
+      return { id: entry.id }
+    }
+    case 'correctDeal': {
+      allow(role, 'DAF')
+      const [before] = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.id, x.id), eq(deals.tenant_id, tenant_id)))
+        .for('update')
+      check(before && before.status !== 'CANCELLED', 'Dossier indisponible', 409)
+      const paid = await tx
+        .select({ amount: payments.amount })
+        .from(payments)
+        .where(and(eq(payments.tenant_id, tenant_id), eq(payments.deal_id, x.id)))
+      const total = paid.reduce((sum, m) => sum + Number(m.amount), 0)
+      check(total <= Number(x.agreed_price), 'Le prix corrigé est inférieur aux paiements enregistrés')
+      check(Number(x.agreed_price) >= Number(before.penalty_retained), 'Prix inférieur à l’indemnité retenue')
+      const [clientBefore] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, before.client_id), eq(clients.tenant_id, tenant_id)))
+        .for('update')
+      await tx
+        .update(clients)
+        .set({ name: x.client, phone: x.phone })
+        .where(and(eq(clients.id, before.client_id), eq(clients.tenant_id, tenant_id)))
+      const entry = changed(
+        await tx
+          .update(deals)
+          .set({ agreed_price: x.agreed_price })
+          .where(and(eq(deals.id, x.id), eq(deals.tenant_id, tenant_id)))
+          .returning(),
+      )
+      await trace(tx, actor, 'deals', x.id, x.reason,
+        { agreed_price: before.agreed_price, client: clientBefore?.name, phone: clientBefore?.phone },
+        { agreed_price: entry.agreed_price, client: x.client, phone: x.phone })
+      return { id: entry.id }
+    }
+    case 'correctPayment': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const [before] = await tx
+        .select()
+        .from(payments)
+        .where(and(eq(payments.id, x.id), eq(payments.tenant_id, tenant_id)))
+        .for('update')
+      check(before, 'Paiement introuvable', 409)
+      if (before.is_released) allow(role, 'DAF')
+      const entry = changed(
+        await tx
+          .update(payments)
+          .set({ amount: x.amount })
+          .where(and(eq(payments.id, x.id), eq(payments.tenant_id, tenant_id)))
+          .returning(),
+      )
+      await trace(tx, actor, 'payments', x.id, x.reason,
+        { amount: before.amount, vat_amount: before.vat_amount },
+        { amount: entry.amount, vat_amount: entry.vat_amount })
+      return { id: entry.id }
+    }
+    case 'archive': {
+      const archived_at = x.archived ? sql`now()` : null
+      if (x.entity === 'view') {
+        const entry = changed(
+          await tx
+            .update(views)
+            .set({ archived_at })
+            .where(and(eq(views.id, x.id), eq(views.tenant_id, tenant_id), eq(views.user_id, actor.id)))
+            .returning(),
+        )
+        await trace(tx, actor, 'saved_views', x.id, x.reason, {}, { archived: x.archived })
+        return { id: entry.id }
+      }
+      allow(role)
+      if (x.archived && x.entity === 'project') {
+        const active = await tx
+          .select({ id: deals.id })
+          .from(deals)
+          .innerJoin(units, and(eq(units.id, deals.unit_id), eq(units.tenant_id, tenant_id)))
+          .where(and(eq(deals.tenant_id, tenant_id), eq(units.project_id, x.id), sql`${deals.status} IN ('DRAFT','ACTIVE')`))
+        check(!active.length, 'Projet avec dossiers en cours : archivage refusé', 409)
+      }
+      if (x.archived && x.entity === 'notary') {
+        const active = await tx
+          .select({ id: deals.id })
+          .from(deals)
+          .where(and(eq(deals.tenant_id, tenant_id), eq(deals.notary_id, x.id), sql`${deals.status} IN ('DRAFT','ACTIVE')`))
+        check(!active.length, 'Notaire avec dossiers en cours : archivage refusé', 409)
+      }
+      if (x.entity === 'project') {
+        const entry = changed(await tx.update(projects).set({ archived_at }).where(and(eq(projects.id, x.id), eq(projects.tenant_id, tenant_id))).returning())
+        await trace(tx, actor, 'projects', x.id, x.reason, {}, { archived: x.archived })
+        return { id: entry.id }
+      }
+      const entry = changed(await tx.update(notaries).set({ archived_at }).where(and(eq(notaries.id, x.id), eq(notaries.tenant_id, tenant_id))).returning())
+      await trace(tx, actor, 'notaries', x.id, x.reason, {}, { archived: x.archived })
+      return { id: entry.id }
+    }
     case 'view': {
       const { action, ...data } = x
       return changed(
@@ -479,7 +638,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .values({ tenant_id, user_id: actor.id, ...data })
           .onConflictDoUpdate({
             target: [views.tenant_id, views.user_id, views.entity_type, views.name],
-            set: { hidden: x.hidden },
+            set: { hidden: x.hidden, archived_at: null },
           })
           .returning({ id: views.id }),
       )

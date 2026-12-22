@@ -113,6 +113,11 @@ export default function Detail({ row: r }: { row: Row }) {
             </>
           )}
           <div className="actions">
+            {!preview && can(role, 'DAF', 'JURIDIQUE') && (
+              <button className="btn" onClick={() => open('correctUnit', r)}>
+                <Pencil /> Corriger prix / surface
+              </button>
+            )}
             {legal && (
               <button className="btn" onClick={() => open('mortgage', r)}>
                 Hypothèque et mainlevée
@@ -142,6 +147,11 @@ export default function Detail({ row: r }: { row: Row }) {
         <>
           <section>
             <h3>{r.client}</h3>
+            {!preview && can(role, 'DAF') && d.status !== 'CANCELLED' && (
+              <button className="btn" onClick={() => open('correctDeal', r)}>
+                <Pencil /> Corriger prix / acquéreur
+              </button>
+            )}
             <Pair title="Étude notariale" value={r.notary} />
             <Pair title="Prix convenu" value={money(d.agreed_price)} />
             <Pair title="Dossier" value={label(d.status)} />
@@ -290,6 +300,11 @@ export default function Detail({ row: r }: { row: Row }) {
                         {m.is_released ? 'Encaissé le ' + dateFR(m.released_at) : 'En séquestre'}
                       </small>
                     </div>
+                    {cash && d.status !== 'CANCELLED' && (!m.is_released || can(role, 'DAF')) && (
+                      <button className="btn" onClick={() => open('correctPayment', r, m.id)}>
+                        <Pencil /> Corriger
+                      </button>
+                    )}
                     {!m.is_released && cash && d.status !== 'CANCELLED' && (
                       <button className="btn" onClick={() => open('release', r, m.id)}>
                         Débloquer
