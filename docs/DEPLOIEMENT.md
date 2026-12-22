@@ -32,9 +32,9 @@ Renseigner `ADMIN_EMAIL` avec l’adresse e-mail de l’administrateur réel aut
 
 Le chargement `npm run db:seed` est volontairement réservé à une base jetable vide nommée `oro_stocks_demo`. Le mode `npm run demo` l’effectue déjà dans une instance jetable. Ne pas utiliser les comptes de démonstration pour l’exploitation.
 
-## Contrôler les services sans OAuth
+## Contrôler les services
 
-Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Aucun identifiant Google ni accès propriétaire ne sont nécessaires.
+Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Ce contrôle utilise le rôle applicatif.
 
 - Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 14 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
 - Pour Cloudinary, renseigner les trois variables `CLOUDINARY_*` et les paramètres d’un PDF fictif déjà déposé en raw/authenticated. Utiliser pour `CHECK_PDF_ID` le public_id complet sous `immo/` avec son extension, pour `CHECK_PDF_VERSION` le numéro de version sans préfixe et pour `CHECK_PDF_SHA256` les 64 caractères hexadécimaux produits par `sha256sum temoin.pdf`. Le contrôle compare le PDF signé à cette empreinte et exige un refus HTTP 401, 403 ou 404 sur les deux URL sans signature.
@@ -42,15 +42,19 @@ Après les migrations et avant la création du premier compte, exécuter `npm ru
 
 ## 2. Activer les connexions réelles
 
-1. Garder `ORO_AUTH_MODE=device` et renseigner `NEXTAUTH_URL` avec l’origine HTTPS exacte. Le mandataire doit conserver l’en-tête Host public, terminer TLS, limiter le débit des demandes d’accès et transmettre les cookies. Aucun serveur d’envoi de courriels n’est requis.
+1. Renseigner `NEXTAUTH_URL` avec l’origine HTTPS exacte. Le mandataire doit conserver l’en-tête Host public, terminer TLS, limiter le débit des demandes d’accès et transmettre les cookies. Aucun serveur d’envoi de courriels n’est requis.
 2. Générer localement un secret avec `openssl rand -base64 48` et l’affecter à `AUTH_SECRET`. Utiliser le même secret sur toutes les instances et le poste de préparation. Sa rotation invalide les sessions et nécessite une nouvelle validation des appareils.
 3. Dans un environnement Cloudinary réservé à la recette, autoriser la prise en charge des PDF et la remise authentifiée des ressources raw. Remplir `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` et `CLOUDINARY_API_SECRET`. Contrôler les restrictions de distribution de PDF du compte. Aucun préréglage d’envoi public n’est nécessaire.
 
 ## 3. Compiler et démarrer
 
+Utiliser le [guide de production](PRODUCTION.md) pour séparer le poste de préparation du serveur en exploitation.
+
 ```sh
 npm run verify
-npm start
+# Sur le serveur séparé, après préparation de .env.runtime
+npm run check:production
+npm run production
 ```
 
 Le serveur doit être déployé sur un environnement Node.js acceptant PostgreSQL sur TCP et HTTPS sortant. Garder `DIRECT_URL`, `COMPANY_NAME` et `ADMIN_EMAIL` sur le poste de préparation. Ne transmettre au processus web que les variables applicatives. Ne jamais rendre publiques les variables sensibles avec un préfixe `NEXT_PUBLIC_`.
@@ -71,18 +75,10 @@ Une approbation vaut 90 jours pour le profil de navigateur utilisé. Ce mécanis
 
 ### Contrôle reproductible
 
-Après compilation, `npm run check:access` exécute un scénario sur PostgreSQL temporaire et un serveur isolé. Le test simule les en-têtes du mandataire HTTPS sur la boucle locale. Il est inclus dans `npm run verify`. Tester séparément le certificat TLS et les cookies dans les navigateurs cibles avant toute ouverture.
+Après compilation, `npm run check:access` exécute un scénario sur PostgreSQL temporaire et un serveur isolé. Un mandataire HTTPS sur la boucle locale utilise un certificat temporaire vérifié par le client de test. Il est inclus dans `npm run verify`. Tester séparément le certificat TLS et les cookies dans les navigateurs cibles avant toute ouverture.
 
-L’ancien mode Google reste facultatif et désactivé. Seul `ORO_AUTH_MODE=google` active le fournisseur OAuth pour les comptes Gmail vérifiés, avec `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`. Ce mode remplace l’approbation par appareil.
 
-Le fichier Dockerfile propose un déploiement alternatif avec Node.js 24. Après initialisation de la base, préparer un fichier privé de variables d’exécution en excluant les identifiants de migration, puis utiliser par exemple les commandes suivantes.
-
-```sh
-docker build -t oro_stocks:1.0 .
-docker run --rm --env-file .env.runtime -p 127.0.0.1:3000:3000 oro_stocks:1.0
-```
-
-L’image Docker reste à tester sur l’hôte cible. Le serveur HTTPS doit transférer les en-têtes d’origine, autoriser les corps de requête nécessaires et désactiver la mise en tampon pour `/api/events`. Le flux de notification expire après 50 secondes puis se reconnecte. Prévoir une connexion directe supplémentaire par processus si cette fonction est activée. La lecture de secours est effectuée toutes les 20 secondes en onglet actif.
+Le chemin de production vérifié ici utilise le lanceur Linux. Le Dockerfile existant est réservé aux essais et ne contient pas les vérifications du lanceur. Ne pas l’utiliser tel quel pour ouvrir le service. Le mandataire HTTPS doit préserver l’origine, limiter les requêtes de connexion et désactiver la mise en tampon pour `/api/events`.
 
 ## 4. Recette et retour arrière
 
@@ -92,6 +88,5 @@ Tester sur un projet isolé avec les scénarios de [recette](RECETTE.md). Vérif
 
 - [Neon et les connexions mutualisées](https://neon.com/docs/connect/connection-pooling)
 - [Sécurité par ligne dans PostgreSQL](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
-- [Fournisseur Google de NextAuth](https://next-auth.js.org/providers/google)
 - [Envoi de ressources vers Cloudinary](https://cloudinary.com/documentation/upload_images)
 - [Contrôle de la diffusion des fichiers](https://cloudinary.com/documentation/control_access_to_media)

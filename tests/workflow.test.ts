@@ -1,9 +1,10 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { temporaryDatabase } from '../scripts/local'
 import { initCompany, ownerTx, withOwner } from '../scripts/database'
-import { db, scoped, login, context, type Principal } from '../lib/server/db'
+import { db, scoped, context, type Principal } from '../lib/server/db'
 import { execute } from '../lib/server/actions'
 import { snapshot } from '../lib/server/read'
 import { receipt, today } from '../lib/shared'
@@ -19,12 +20,7 @@ import { NextRequest } from 'next/server'
 import { POST } from '../app/api/actions/route'
 import { GET } from '../app/api/data/route'
 import { encode } from 'next-auth/jwt'
-const user = (r: string) => ({ email: 'ps.' + r + '@gmail.com', sub: 'id-' + r })
-const admin = user('admin'),
-  legal = user('juridique'),
-  biz = user('commercial'),
-  daf = user('daf'),
-  compta = user('comptable')
+let admin: Principal, legal: Principal, biz: Principal, daf: Principal, compta: Principal
 const cmd = async (w: Principal, input: unknown) => scoped(w, (tx, u) => execute(tx, u, input))
 const read = (w: Principal = admin) => scoped(w, snapshot)
 test('Délai strict, relance et réception', () => {
@@ -40,25 +36,19 @@ test('Transaction de bout en bout sur PostgreSQL', async (t) => {
   t.after(pg.stop)
   process.env.AUTH_SECRET = 'X'.repeat(48)
   process.env.NEXTAUTH_URL = 'http://localhost:3000'
-  Object.assign(process.env, {
-    ORO_AUTH_MODE: 'google',
-    GOOGLE_CLIENT_ID: 'simulation',
-    GOOGLE_CLIENT_SECRET: 'simulation',
-  })
-  const a = await ownerTx((tx) => initCompany(tx, 'Atlas', admin.email))
-  const b = await ownerTx((tx) =>
-    initCompany(tx, 'Société 2', 'ps.other@gmail.com', 'Admin 2', 'id-other'),
-  )
-  await t.test('Gmail vérifié, liaison au sub et compte inactif', async () => {
-    assert.equal(await login('unknown@gmail.com', 'foo', null, true), false)
-    assert.equal(await login(admin.email, admin.sub, null, false), false)
-    assert.equal(await login(admin.email, admin.sub, null, true), true)
-    assert.equal(await login(admin.email, 'wrong', null, true), false)
+  Object.assign(process.env, { NODE_ENV: 'development', PS_DEMO: '1', ORO_PERSIST: '1' })
+  const a = await ownerTx((tx) => initCompany(tx, 'Atlas', 'ps.admin@gmail.com'))
+  const b = await ownerTx((tx) => initCompany(tx, 'Société 2', 'ps.other@gmail.com', 'Admin 2'))
+  const user = (role: string) => demoAccount('ps.' + role + '@gmail.com')
+  admin = await user('admin')
+  const other = await user('other')
+  await t.test('Adresse autorisée, désactivation et invalidation des anciens droits', async () => {
+    assert.deepEqual((await user('unknown')).access.grants, [])
     for (const role of ['COMMERCIAL', 'COMPTABLE', 'JURIDIQUE', 'DAF']) {
-      const p = user(role.toLowerCase())
+      const p = await user(role.toLowerCase())
       await cmd(admin, { action: 'user', name: role, email: p.email, role, is_active: true })
-      assert.ok(await login(p.email, p.sub, null, true))
     }
+    biz = await user('commercial')
     await cmd(admin, {
       action: 'user',
       email: biz.email,
@@ -67,7 +57,7 @@ test('Transaction de bout en bout sur PostgreSQL', async (t) => {
       is_active: false,
     })
     await assert.rejects(read(biz))
-    assert.equal(await login(biz.email, biz.sub, null, true), false)
+    assert.deepEqual((await user('commercial')).access.grants, [])
     await cmd(admin, {
       action: 'user',
       email: biz.email,
@@ -76,10 +66,17 @@ test('Transaction de bout en bout sur PostgreSQL', async (t) => {
       is_active: true,
     })
   })
+  await assert.rejects(read(biz))
+  ;[legal, biz, daf, compta] = await Promise.all(
+    ['juridique', 'commercial', 'daf', 'comptable'].map(user),
+  )
   await t.test('Routes HTTP, session, vérification de l’origine', async () => {
     const url = 'http://localhost:3000/api/'
     assert.equal((await GET(new NextRequest(url + 'data'))).status, 401)
-    const tok = await encode({ secret: process.env.AUTH_SECRET!, token: admin })
+    const tok = await encode({
+      secret: process.env.AUTH_SECRET!,
+      token: { sub: randomUUID(), email: admin.email, oro: admin.access },
+    })
     const headers = {
       authorization: 'Bearer ' + tok,
       'x-requested-with': 'ORO STOCKS',
@@ -105,8 +102,8 @@ test('Transaction de bout en bout sur PostgreSQL', async (t) => {
   const deal = { action: 'deal', unit_id: uid, notary_id: nid, client: 'Test', agreed_price: 240000 }
   await t.test('RLS, clés inter-sociétés et révocation des droits', async () => {
     await assert.rejects(read({ ...admin, tenant: b.tenant_id }))
-    await scoped(user('other'), async (tx) => assert.equal((await tx.select().from(units)).length, 0))
-    await assert.rejects(cmd(user('other'), { ...unit, lot_code: 'B' }))
+    await scoped(other, async (tx) => assert.equal((await tx.select().from(units)).length, 0))
+    await assert.rejects(cmd(other, { ...unit, lot_code: 'B' }))
     await assert.rejects(cmd(biz, { ...unit, lot_code: 'C' }))
     await assert.rejects(
       cmd(legal, { action: 'user', role: 'ADMIN', name: 'X', email: legal.email, is_active: true }),

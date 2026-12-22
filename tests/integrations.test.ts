@@ -1,3 +1,4 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -10,24 +11,16 @@ import { ticket } from '../lib/server/documents'
 import { today } from '../lib/shared'
 import { options, localDemo } from '../lib/server/session'
 import { v2 as cloud } from 'cloudinary'
-test('OAuth et contrat de signature Cloudinary hors réseau', async (t) => {
+test('Accès par adresse et contrat de signature Cloudinary hors réseau', async (t) => {
   const db = await temporaryDatabase()
   t.after(db.stop)
-  const who = { email: 'test.ps@gmail.com', sub: 'google-id' }
-  const a = await ownerTx((tx) => initCompany(tx, 'Agence A', who.email))
-  const b = await ownerTx((tx) => initCompany(tx, 'Agence B', who.email))
+  const email = 'test.ps@gmail.com'
+  const a = await ownerTx((tx) => initCompany(tx, 'Agence A', email))
+  const b = await ownerTx((tx) => initCompany(tx, 'Agence B', email))
   process.env.AUTH_SECRET = randomBytes(48).toString('hex')
-  const callback = options.callbacks!.signIn!
-  const param = {
-    user: { id: who.sub },
-    account: { provider: 'google', providerAccountId: who.sub, type: 'oauth' as const },
-    profile: { ...who, email_verified: true },
-  }
-  assert.equal(
-    await callback({ ...param, profile: { ...who, email_verified: false } } as typeof param),
-    false,
-  )
-  assert.equal(await callback(param), true)
+  assert.equal(options.providers.length, 1)
+  assert.equal(options.providers[0].type, 'credentials')
+  const who = await demoAccount(email)
   await t.test('Sélection entre deux sociétés autorisées sans mélange des projets', async () => {
     const selected = { ...who, tenant: a.tenant_id }
     const first = await scoped(selected, snapshot)

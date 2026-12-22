@@ -1,3 +1,4 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -21,8 +22,9 @@ test('Refus du statut vendu, du statut vide et des cellules sans titre', async (
 test('Import HTTP avec vérification et confirmation signée', async (t) => {
   const db = await temporaryDatabase()
   t.after(db.stop)
-  const who = { email: 'test.oro.import@gmail.com', sub: 'test' }
-  await ownerTx((tx) => initCompany(tx, 'Agence', who.email, 'Administration', who.sub))
+  const email = 'test.oro.import@gmail.com'
+  await ownerTx((tx) => initCompany(tx, 'Agence', email))
+  const who = await demoAccount(email)
   const project = async (name: string) =>
     (
       await scoped(who, (tx, u) =>
@@ -33,12 +35,8 @@ test('Import HTTP avec vérification et confirmation signée', async (t) => {
     q = await project('B')
   const secret = (process.env.AUTH_SECRET = randomBytes(48).toString('hex'))
   const origin = (process.env.NEXTAUTH_URL = 'http://localhost:3000')
-  Object.assign(process.env, {
-    ORO_AUTH_MODE: 'google',
-    GOOGLE_CLIENT_ID: 'simulation',
-    GOOGLE_CLIENT_SECRET: 'simulation',
-  })
-  const token = await encode({ secret, token: who })
+  Object.assign(process.env, { NODE_ENV: 'development', PS_DEMO: '1', ORO_PERSIST: '1' })
+  const token = await encode({ secret, token: { email, sub: randomUUID(), oro: who.access } })
   async function submit(rows: string, confirmation?: string, id = p, checked = true) {
     const form = new FormData()
     form.set('project', id)

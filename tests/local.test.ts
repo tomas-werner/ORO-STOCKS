@@ -1,10 +1,11 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { durableDatabase } from '../scripts/local'
-import { seed, demoWho } from '../scripts/fixtures'
+import { seed, demoEmail } from '../scripts/fixtures'
 import { scoped } from '../lib/server/db'
 import { execute } from '../lib/server/actions'
 import { snapshot } from '../lib/server/read'
@@ -16,7 +17,7 @@ test('Recette locale durable : conservation après arrêt, écriture et PDF', as
   try {
     assert.equal(first.empty, true)
     await seed(first.directory)
-    await scoped(demoWho, (tx, a) =>
+    await scoped(await demoAccount(demoEmail), (tx, a) =>
       execute(tx, a, { action: 'project', tf_mere: 'T/TEST', name: 'Conservé', city: 'Fès' }),
     )
     await assert.rejects(first.restoreCopy(), /temporaires/)
@@ -26,7 +27,7 @@ test('Recette locale durable : conservation après arrêt, écriture et PDF', as
   const second = await durableDatabase(home)
   try {
     assert.equal(second.empty, false)
-    const s = await scoped(demoWho, snapshot)
+    const s = await scoped(await demoAccount(demoEmail), snapshot)
     assert.equal(s.projects.length, 5)
     assert.ok(s.projects.some((p) => p.name === 'Conservé'))
     assert.equal(s.units.length, 96)

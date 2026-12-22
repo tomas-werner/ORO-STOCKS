@@ -12,9 +12,13 @@ export function mode() {
     (process.env.AUTH_SECRET?.length || 0) < 32
   )
     return 'off'
-  if (process.env.ORO_AUTH_MODE === 'google')
-    return process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? 'google' : 'off'
-  return process.env.NEXTAUTH_URL.startsWith('https://') ? 'device' : 'off'
+  try {
+    const origin = new URL(process.env.NEXTAUTH_URL)
+    if (origin.protocol !== 'https:' || origin.origin !== process.env.NEXTAUTH_URL) return 'off'
+    return 'device'
+  } catch {
+    return 'off'
+  }
 }
 export type Mode = ReturnType<typeof mode>
 export function sameOrigin(origin?: string, host?: string) {

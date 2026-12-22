@@ -14,7 +14,7 @@ const config = {
           {
             key: 'Content-Security-Policy',
             value:
-              "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://accounts.google.com",
+              "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
           },
           { key: 'Permissions-Policy', value: 'microphone=(), camera=(), geolocation=()' },
         ],

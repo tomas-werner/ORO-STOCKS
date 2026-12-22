@@ -1,0 +1,26 @@
+[Unit]
+Description=ORO STOCKS
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=orostocks
+Group=orostocks
+WorkingDirectory=/opt/oro-stocks
+ExecStart=/usr/bin/env node --import tsx scripts/production.ts
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/oro-stocks/.next/cache
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

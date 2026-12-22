@@ -16,7 +16,7 @@ import {
   payments,
   encumbrances,
 } from '../db/schema'
-export const demoWho = { email: 'orostocks.demo.admin@gmail.com', sub: 'local-ADMIN' }
+export const demoEmail = 'orostocks.demo.admin@gmail.com'
 export function past(n: number) {
   return new Date(Date.parse(today()) - n * 86400000).toISOString().slice(0, 10)
 }
@@ -40,19 +40,16 @@ export async function seed(dir: string) {
   if (new URL(process.env.DIRECT_URL!).pathname !== '/oro_stocks_demo')
     throw Error('Données de démonstration limitées à la base oro_stocks_demo')
   return ownerTx(async (tx) => {
-    const admin = await initCompany(tx, 'Atlas Promotion', demoWho.email, 'Yanis Benali', demoWho.sub)
+    const admin = await initCompany(tx, 'Atlas Promotion', demoEmail, 'Yanis Benali')
     const t = admin.tenant_id,
       base = { tenant_id: t }
     for (const [i, r] of roles.slice(1).entries())
-      await tx
-        .insert(users)
-        .values({
-          ...base,
-          role: r,
-          email: 'orostocks.demo.' + r.toLowerCase() + '@gmail.com',
-          name: ['Amal Alaoui', 'Salma Berrada', 'Mounir Saadi', 'Leïla Hamdi'][i],
-          google_sub: 'local-' + r,
-        })
+      await tx.insert(users).values({
+        ...base,
+        role: r,
+        email: 'orostocks.demo.' + r.toLowerCase() + '@gmail.com',
+        name: ['Amal Alaoui', 'Salma Berrada', 'Mounir Saadi', 'Leïla Hamdi'][i],
+      })
     const ps = await tx
       .insert(projects)
       .values(
@@ -149,15 +146,13 @@ export async function seed(dir: string) {
       .returning()
     const mortgageIds = [1, 4, 8, 14, 19, 23, 26, 38, 53, 60]
     for (const i of mortgageIds)
-      await tx
-        .insert(encumbrances)
-        .values({
-          ...base,
-          unit_id: us[i].id,
-          bank: ['Banque Atlas', 'Banque du Parc'][i % 2],
-          reference: 'HYP-' + (810 + i),
-          requested_at: i % 3 === 0 ? null : past(i + 5),
-        })
+      await tx.insert(encumbrances).values({
+        ...base,
+        unit_id: us[i].id,
+        bank: ['Banque Atlas', 'Banque du Parc'][i % 2],
+        reference: 'HYP-' + (810 + i),
+        requested_at: i % 3 === 0 ? null : past(i + 5),
+      })
     for (let i = names.length - 1; i >= 0; i--) {
       const u = us[i],
         price = Number(u.base_price) - 20000
@@ -185,56 +180,52 @@ export async function seed(dir: string) {
           ref = 'ACT-' + (1800 + i * 3 + j),
           signed = done || i % 3 === 0
         const doc = done ? await fakePDF(dir, ref, stages[j], u.lot_code) : undefined
-        await tx
-          .insert(acts)
-          .values({
-            ...base,
-            deal_id: d.id,
-            act_type: stages[j],
-            sent_at: past(at + 3),
-            reminded_at: i % 2 === 0 && !done ? past(at) : null,
-            signed_at: signed ? past(at + 2) : null,
-            received_at: done ? past(at) : null,
-            ref_number: signed ? ref : null,
-            ...(j === 2 && done
-              ? {
-                  dgi_receipt_number: 'DG-' + i,
-                  ancfcc_requisition_no: 'RF-' + i,
-                  registered_at: past(at + 1),
-                }
-              : {}),
-            ...(doc
-              ? {
-                  ...doc,
-                  cloudinary_public_id: [
-                    'immo',
-                    t,
-                    u.project_id,
-                    d.id,
-                    doc.cloudinary_asset_id + '.pdf',
-                  ].join('/'),
-                  validated_by: admin.id,
-                  validated_at: past(at) + 'T15:00:00Z',
-                }
-              : {}),
-          })
+        await tx.insert(acts).values({
+          ...base,
+          deal_id: d.id,
+          act_type: stages[j],
+          sent_at: past(at + 3),
+          reminded_at: i % 2 === 0 && !done ? past(at) : null,
+          signed_at: signed ? past(at + 2) : null,
+          received_at: done ? past(at) : null,
+          ref_number: signed ? ref : null,
+          ...(j === 2 && done
+            ? {
+                dgi_receipt_number: 'DG-' + i,
+                ancfcc_requisition_no: 'RF-' + i,
+                registered_at: past(at + 1),
+              }
+            : {}),
+          ...(doc
+            ? {
+                ...doc,
+                cloudinary_public_id: [
+                  'immo',
+                  t,
+                  u.project_id,
+                  d.id,
+                  doc.cloudinary_asset_id + '.pdf',
+                ].join('/'),
+                validated_by: admin.id,
+                validated_at: past(at) + 'T15:00:00Z',
+              }
+            : {}),
+        })
       }
       if (end >= 0) {
         const escrow = i % 5 === 0 && i < 28
-        await tx
-          .insert(payments)
-          .values({
-            ...base,
-            deal_id: d.id,
-            paid_at: past(age),
-            method: i % 2 ? 'Chèque' : 'Virement',
-            amount: String(i >= 29 ? price : 100000 + (i % 6) * 50000),
-            reference: 'ENC-' + (3421 + i),
-            vat_rate: i % 2 ? '20' : '0',
-            is_escrow: escrow,
-            is_released: !escrow,
-            released_at: escrow ? null : past(age),
-          })
+        await tx.insert(payments).values({
+          ...base,
+          deal_id: d.id,
+          paid_at: past(age),
+          method: i % 2 ? 'Chèque' : 'Virement',
+          amount: String(i >= 29 ? price : 100000 + (i % 6) * 50000),
+          reference: 'ENC-' + (3421 + i),
+          vat_rate: i % 2 ? '20' : '0',
+          is_escrow: escrow,
+          is_released: !escrow,
+          released_at: escrow ? null : past(age),
+        })
       }
     }
     return admin

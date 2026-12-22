@@ -1,0 +1,58 @@
+# ORO STOCKS 1.0.5 · Ouverture du site partagé
+
+Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
+
+## 1. Préparer la base depuis un poste privé
+
+Utiliser Node.js 24 et npm. Sur une copie réservée à l’administration, suivre [la préparation PostgreSQL](DEPLOIEMENT.md) avec le fichier privé `.env`. Sauvegarder la base puis exécuter `npm run db:migrate`. Lancer `npm run db:init` uniquement pour une nouvelle société, avec son nom exact et l’adresse du premier administrateur. Ne jamais charger le jeu de démonstration dans la base métier.
+
+Conserver le secret de session dans un gestionnaire de secrets et utiliser la même valeur sur le poste de préparation et le serveur. Le changement de ce secret invalide les autorisations. Sauvegarder séparément les paramètres et les originaux des PDF. Les sauvegardes de la base couvrent les références et les empreintes des documents.
+
+## 2. Installer le serveur Linux
+
+Utiliser une copie distincte du projet sans `.env` ni secrets de migration. Sous le compte de service non privilégié, avec Node.js 24, npm et OpenSSL disponibles dans le PATH, préparer le projet depuis sa racine.
+
+```sh
+npm ci
+npm run verify
+umask 077
+cp -n .env.runtime.example .env.runtime
+chmod 600 .env.runtime
+```
+
+Renseigner les valeurs privées dans `.env.runtime` avant la suite. Les contrôles portent sur les points suivants.
+
+- `NEXTAUTH_URL` contient l’origine HTTPS exacte du site, sans chemin ni barre finale. Remplacer le domaine fictif du modèle.
+- `AUTH_SECRET` contient une valeur aléatoire forte, par exemple la sortie de `openssl rand -base64 48`. Ne pas ajouter de variables supplémentaires dans ce fichier.
+- `DATABASE_URL` utilise le rôle applicatif sur le point de connexion Neon mutualisé, avec `sslmode=verify-full`. `REALTIME_URL` est facultative. Si elle est renseignée, utiliser la même base, la même branche et le même rôle, en connexion directe.
+- Indiquer le compte Cloudinary et les trois références du PDF témoin fictif. Le témoin doit rester accessible en mode raw/authenticated. Vérifier les références dans [le guide de contrôle](DEPLOIEMENT.md). L’empreinte attendue vient du fichier original.
+
+```sh
+npm run check:production
+npm run production
+```
+
+Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
+
+## 3. Mettre en place HTTPS et le redémarrage
+
+Les modèles de [service Linux](../deploy/oro-stocks.service) et de [mandataire Nginx](../deploy/oro-stocks.nginx.conf.example) sont à adapter. Le modèle suppose un utilisateur et un groupe orostocks, une installation dans /opt/oro-stocks et un répertoire .next/cache existant et accessible en écriture au service. Le fichier privé reste en mode 0600. Utiliser un certificat valide, remplacer le domaine et vérifier que le port Nginx correspond au lanceur. Adapter la limite de requêtes aux postes partageant une même adresse réseau.
+
+Valider le service avec `systemd-analyze verify` et la configuration serveur avec `nginx -t` avant activation. Vérifier le domaine, la chaîne de certificats et les cookies dans les navigateurs réellement utilisés. Conserver le port Next.js hors réseau public. Le lancement manuel et le service utilisent le même port, donc arrêter le lancement manuel avant d’activer le service.
+
+## 4. Autoriser les premiers appareils
+
+1. Saisir l’adresse administrateur sur le site. Copier le code de ce navigateur.
+2. Sur le poste privé de préparation, exécuter `npm run access:approve` et coller le code dans l’invite. Revenir au site et continuer.
+3. Dans **Paramètres → Utilisateurs**, ajouter les collaborateurs et leur rôle. Avant **Autoriser**, vérifier l’identité du demandeur par un canal connu. L’adresse et le code à eux seuls ne prouvent pas qui demande l’accès.
+4. Tester la reconnexion, puis la révocation d’un navigateur témoin. En cas de perte du dernier appareil administrateur, reprendre les deux premières étapes sur le nouveau poste et révoquer l’ancien.
+
+## 5. Décider de l’ouverture métier
+
+- Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
+- Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
+- Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
+- Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
+- Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
+
+Les tests sur la boucle locale utilisent un certificat éphémère. Le certificat du site, les comptes client et le réseau cible font l’objet d’une recette distincte.

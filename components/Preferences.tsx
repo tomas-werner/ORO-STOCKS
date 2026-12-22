@@ -181,36 +181,32 @@ export default function Preferences() {
                     local: 'Adresse locale',
                     demo: 'Profils simulés',
                     off: 'À configurer',
-                    google: 'Google OAuth',
                   }[data.accessMode]
                 }
               </span>
             </div>
-            {Object.entries(data.integrations || {})
-              .filter(([k]) => k !== 'google' || data.accessMode === 'google')
-              .map(([k, v]) => (
-                <div className="listline" key={k}>
-                  <Server />
-                  <strong>
+            {Object.entries(data.integrations || {}).map(([k, v]) => (
+              <div className="listline" key={k}>
+                <Server />
+                <strong>
+                  {
                     {
-                      {
-                        postgres: 'PostgreSQL / Neon',
-                        cloudinary: 'Cloudinary',
-                        google: 'Google OAuth',
-                      }[k]
-                    }
-                  </strong>
-                  <span className={'badge ' + (preview ? '' : v ? 'received' : 'waiting')}>
-                    {preview
-                      ? 'Aperçu'
-                      : v
-                        ? k === 'postgres'
-                          ? 'Base connectée'
-                          : 'Variables présentes'
-                        : 'À configurer'}
-                  </span>
-                </div>
-              ))}
+                      postgres: 'PostgreSQL / Neon',
+                      cloudinary: 'Cloudinary',
+                    }[k]
+                  }
+                </strong>
+                <span className={'badge ' + (preview ? '' : v ? 'received' : 'waiting')}>
+                  {preview
+                    ? 'Aperçu'
+                    : v
+                      ? k === 'postgres'
+                        ? 'Base connectée'
+                        : 'Variables présentes'
+                      : 'À configurer'}
+                </span>
+              </div>
+            ))}
           </>
         ) : (
           <>

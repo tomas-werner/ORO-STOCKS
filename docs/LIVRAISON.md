@@ -1,6 +1,6 @@
 # ORO STOCKS · Fiche de livraison et de décision
 
-**Version 1.0.4 · 22 décembre 2026 · Recette locale**
+**Version 1.0.5 · 22 décembre 2026 · Recette locale et préparation du site partagé**
 
 Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le logo et les couleurs actuels sont provisoires. Pour intégrer ultérieurement la charte du client, modifier le composant Logo dans `components/context.tsx`, l’icône dans `app/icon.svg`, les variables et polices dans `app/globals.css`.
 
@@ -48,7 +48,7 @@ Deux adaptations sous licence MIT sont décrites avec leurs versions dans [le co
 2. Les actions actuelles sont conservées suivant la matrice ci-dessus. Les actes validés, paiements et traces restent conservés.
 3. Confirmer le calcul des retards à partir de la dernière relance ou de l’envoi à défaut. Décider si le regroupement par notaire fait partie de la livraison.
 4. Faire valider les prix et paiements TTC, les taux par opération, le traitement des séquestres et les résiliations avec paiements par la DAF et le juridique. Les remboursements restent à rapprocher séparément.
-5. Installation durable retenue. La connexion partagée passe par les navigateurs approuvés par un administrateur. Google OAuth reste désactivé. Identifier la société, les projets, les notaires, les adresses autorisées et leurs cinq profils, le domaine et les environnements de recette. Conserver tous les secrets hors du dépôt.
+5. Installation durable retenue. La connexion partagée passe par les navigateurs approuvés par un administrateur. Identifier la société, les projets, les notaires, les adresses autorisées et leurs cinq profils, le domaine et les environnements de recette. Conserver tous les secrets hors du dépôt.
 
 ## Étapes jusqu’à la remise
 

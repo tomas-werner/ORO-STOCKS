@@ -1,3 +1,4 @@
+import { mode } from './mode'
 import { approve, revoke } from './devices'
 import { address } from './pairing'
 import { z } from 'zod'
@@ -46,7 +47,7 @@ const positive = amount.refine((x) => Number(x) > 0, 'Montant positif requis')
 export const unitInput = z.object({
   project_id: id,
   lot_code: txt.toUpperCase(),
-  tf_individuel: opt.transform((v) => v?.toUpperCase() || null),
+  tf_individuel: opt.transform((v) => v?.replace(/\s*\/\s*/g, '/').toUpperCase() || null),
   kind: z.enum(kinds),
   area: positive.refine((n) => Number(n) < 1e8),
   base_price: amount,
@@ -76,7 +77,7 @@ const command = z.discriminatedUnion('action', [
     role: z.enum(roles),
     is_active: z.boolean(),
   }),
-  unitInput.extend({ action: z.literal('unit') }),
+  unitInput.extend({ action: z.literal('unit'), availableConfirmed: z.boolean().optional() }),
   z.object({
     action: z.literal('deal'),
     unit_id: id,
@@ -250,7 +251,15 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
     }
     case 'unit': {
       legal()
-      const { action, ...values } = x
+      const { action, availableConfirmed, ...values } = x
+      if (mode() === 'device') {
+        check(
+          values.tf_individuel && Number(values.base_price) > 0,
+          'Titre individuel et prix positif obligatoires.',
+          422,
+        )
+        check(availableConfirmed, 'Vérifiez la disponibilité du lot avant sa création.', 422)
+      }
       return changed(
         await tx
           .insert(units)

@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { runtimeSettings } from '../scripts/runtime'
+import { temporaryDatabase } from '../scripts/local'
+import { withOwner } from '../scripts/database'
+import { checkDatabase } from '../scripts/checks'
+import { mode } from '../lib/server/mode'
+const url =
+  'postgresql://runtime:exemple@ep-test-pooler.eu-central-1.aws.neon.tech/recette?sslmode=verify-full'
+const direct = url.replace('-pooler.', '.')
+const cfg = {
+  DATABASE_URL: url,
+  REALTIME_URL: direct,
+  AUTH_SECRET: randomBytes(48).toString('hex'),
+  NEXTAUTH_URL: 'https://test.example.org',
+  CLOUDINARY_CLOUD_NAME: 'test',
+  CLOUDINARY_API_SECRET: 'test',
+  CLOUDINARY_API_KEY: 'test',
+  CHECK_PDF_ID: 'immo/test/exemple.pdf',
+  CHECK_PDF_SHA256: '1'.repeat(64),
+  CHECK_PDF_VERSION: '1',
+}
+test('Production isolée des secrets de préparation et des modes de démonstration', () => {
+  assert.equal(runtimeSettings(cfg).PORT, 3000)
+  for (const change of [
+    { DIRECT_URL: direct },
+    { PS_DEMO: '1' },
+    { ADMIN_EMAIL: 'test@example.org' },
+    { AUTH_SECRET: 'A'.repeat(48) },
+    { CLOUDINARY_API_SECRET: '' },
+    { CHECK_PDF_SHA256: '' },
+  ])
+    assert.throws(() => runtimeSettings({ ...cfg, ...change }))
+})
+test('Refus du serveur HTTP et des connexions PostgreSQL incohérentes', () => {
+  for (const bad of [
+    'http://stock.example.org',
+    'https://stock.example.org/path',
+    'https://host@stock.example.org',
+  ]) {
+    assert.throws(() => runtimeSettings({ ...cfg, NEXTAUTH_URL: bad }))
+    Object.assign(process.env, { NODE_ENV: 'production', ...cfg, NEXTAUTH_URL: bad })
+    assert.equal(mode(), 'off')
+  }
+  for (const v of [
+    direct,
+    url.replace('verify-full', 'disable'),
+    url.replace('recette', 'oro_stocks_demo'),
+    url + '&sslmode=disable',
+  ])
+    assert.throws(() => runtimeSettings({ ...cfg, DATABASE_URL: v }))
+  for (const v of [
+    url,
+    direct.replace('ep-test', 'ep-other'),
+    direct.replace('runtime', 'owner'),
+    direct.replace('recette', 'different'),
+  ])
+    assert.throws(() => runtimeSettings({ ...cfg, REALTIME_URL: v }))
+})
+test('Refus si le rôle applicatif peut consulter la préparation ou effacer des lots', async (t) => {
+  const db = await temporaryDatabase()
+  t.after(db.stop)
+  const url = process.env.DATABASE_URL!
+  await withOwner((c) =>
+    c.query('CREATE SCHEMA oro_preparation; GRANT USAGE ON SCHEMA oro_preparation TO ps_runtime'),
+  )
+  await assert.rejects(checkDatabase(url), /Rôle/)
+  await withOwner((c) =>
+    c.query(
+      'REVOKE USAGE ON SCHEMA oro_preparation FROM ps_runtime; GRANT DELETE ON units TO ps_runtime',
+    ),
+  )
+  await assert.rejects(checkDatabase(url), /Rôle/)
+})

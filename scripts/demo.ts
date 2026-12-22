@@ -43,8 +43,6 @@ try {
         CLOUDINARY_API_KEY: '',
         CLOUDINARY_CLOUD_NAME: '',
         CLOUDINARY_API_SECRET: '',
-        GOOGLE_CLIENT_ID: '',
-        GOOGLE_CLIENT_SECRET: '',
         NEXT_TELEMETRY_DISABLED: '1',
       },
     },

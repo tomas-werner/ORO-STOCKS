@@ -1,129 +1,136 @@
-> oro-stocks@1.0.4 verify
+> oro-stocks@1.0.5 verify
 > npm run typecheck && npm test && npm run build && npm run check:access
 
 
-> oro-stocks@1.0.4 typecheck
+> oro-stocks@1.0.5 typecheck
 > tsc --noEmit
 
 
-> oro-stocks@1.0.4 test
+> oro-stocks@1.0.5 test
 > node --import tsx --test --test-concurrency=1 tests/*.test.ts
 
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Diagnostic PostgreSQL en lecture seule et refus du rôle propriétaire (762.817468ms)
-✔ Diagnostic PDF simulé : lecture signée, intégrité et refus des deux accès anonymes (7.295423ms)
+✔ Diagnostic PostgreSQL en lecture seule et refus du rôle propriétaire (707.3924ms)
+✔ Diagnostic PDF simulé : lecture signée, intégrité et refus des deux accès anonymes (7.658409ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Migrations réentrantes et sélection du compte (801.343182ms)
+✔ Migrations réentrantes et sélection du compte (687.162145ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
 ▶ Appareil autorisé, accès cloisonné et révocable
-  ✔ Le code ne révèle pas la liste et ne permet pas de se connecter seul (15.289801ms)
-  ✔ Un appareil approuvé dans une société ne reçoit ni les autres sociétés ni les adresses privées (91.80024ms)
-  ✔ Révocation immédiate, sans réutilisation du code précédent (24.501842ms)
-  ✔ Désactiver puis réactiver le compte ne rétablit pas ses anciens appareils (38.103321ms)
-✔ Appareil autorisé, accès cloisonné et révocable (1124.106615ms)
+  ✔ Le code ne révèle pas la liste et ne permet pas de se connecter seul (9.085344ms)
+  ✔ Un appareil approuvé dans une société ne reçoit ni les autres sociétés ni les adresses privées (56.279364ms)
+  ✔ Révocation immédiate, sans réutilisation du code précédent (24.664574ms)
+  ✔ Désactiver puis réactiver le compte ne rétablit pas ses anciens appareils (33.434489ms)
+✔ Appareil autorisé, accès cloisonné et révocable (872.412136ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Recette locale persistante sans choix libre du rôle (699.437918ms)
+✔ Recette locale persistante sans choix libre du rôle (711.621201ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Restauration physique locale et rapprochement des pièces fictives (1809.910925ms)
+✔ Restauration physique locale et rapprochement des pièces fictives (2220.838848ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Migration refusée pour une autre base, une autre branche Neon ou un rôle trop privilégié (840.492307ms)
+✔ Migration refusée pour une autre base, une autre branche Neon ou un rôle trop privilégié (693.855526ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Notification PostgreSQL après validation pour la seule société concernée (899.882756ms)
-✔ Refus du statut vendu, du statut vide et des cellules sans titre (4.374776ms)
+✔ Notification PostgreSQL après validation pour la seule société concernée (798.943683ms)
+✔ Refus du statut vendu, du statut vide et des cellules sans titre (3.161521ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
 ▶ Import HTTP avec vérification et confirmation signée
-  ✔ Refus du changement de projet, de prix ou de l’absence de confirmation (29.647904ms)
-  ✔ Blocage des doublons, titres absents et prix nuls (36.958688ms)
-  ✔ Une seule confirmation réussit et le titre est protégé entre projets (32.774792ms)
-✔ Import HTTP avec vérification et confirmation signée (878.497707ms)
+  ✔ Refus du changement de projet, de prix ou de l’absence de confirmation (40.684848ms)
+  ✔ Blocage des doublons, titres absents et prix nuls (69.137557ms)
+  ✔ Une seule confirmation réussit et le titre est protégé entre projets (62.796932ms)
+✔ Import HTTP avec vérification et confirmation signée (1015.266771ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-▶ OAuth et contrat de signature Cloudinary hors réseau
-  ✔ Sélection entre deux sociétés autorisées sans mélange des projets (62.185807ms)
-  ✔ Ticket raw authenticated, répertoire et absence de secret côté navigateur (67.66189ms)
-✔ OAuth et contrat de signature Cloudinary hors réseau (837.682381ms)
+▶ Accès par adresse et contrat de signature Cloudinary hors réseau
+  ✔ Sélection entre deux sociétés autorisées sans mélange des projets (60.421719ms)
+  ✔ Ticket raw authenticated, répertoire et absence de secret côté navigateur (75.813729ms)
+✔ Accès par adresse et contrat de signature Cloudinary hors réseau (901.848871ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Recette locale durable : conservation après arrêt, écriture et PDF (1292.823406ms)
+✔ Recette locale durable : conservation après arrêt, écriture et PDF (1361.369573ms)
+✔ Production isolée des secrets de préparation et des modes de démonstration (4.580904ms)
+✔ Refus du serveur HTTP et des connexions PostgreSQL incohérentes (1.047013ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
-✔ Stock, dossiers et pièces de démonstration (1076.746352ms)
-✔ Délai strict, relance et réception (14.181755ms)
+✔ Refus si le rôle applicatif peut consulter la préparation ou effacer des lots (766.136029ms)
+Migration appliquée 001_core.sql
+Migration appliquée 002_rules.sql
+Migration appliquée 003_realtime.sql
+Migration appliquée 004_devices.sql
+✔ Stock, dossiers et pièces de démonstration (1083.372651ms)
+✔ Délai strict, relance et réception (13.021538ms)
 Migration appliquée 001_core.sql
 Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
 ▶ Transaction de bout en bout sur PostgreSQL
-  ✔ Gmail vérifié, liaison au sub et compte inactif (52.051993ms)
-  ✔ Routes HTTP, session, vérification de l’origine (22.882377ms)
-  ✔ RLS, clés inter-sociétés et révocation des droits (23.197149ms)
-  ✔ Huit réservations concurrentes, un dossier et un acquéreur (41.832616ms)
-  ✔ Saut d’étape et changement manuel du statut interdits (8.018576ms)
-  ✔ Réception, document, contrôle SHA-256 et URL temporaire (89.930994ms)
-  ✔ Séquestre, TVA TTC, déblocage unique et dépassement (28.015748ms)
-  ✔ Vente puis expédition, pas de revente après clôture (48.358109ms)
-  ✔ Résiliation soumise à la DAF et retour au stock (33.67838ms)
-  ✔ Colonnes typées, vues, export Excel / CSV et archivage (106.596292ms)
-  ✔ Imports CSV et XLSX atomiques (27.38483ms)
-  ✔ Journal protégé contre écrasement et suppression (17.443952ms)
-✔ Transaction de bout en bout sur PostgreSQL (1333.042705ms)
-ℹ tests 36
+  ✔ Adresse autorisée, désactivation et invalidation des anciens droits (46.999899ms)
+  ✔ Routes HTTP, session, vérification de l’origine (30.460495ms)
+  ✔ RLS, clés inter-sociétés et révocation des droits (32.764447ms)
+  ✔ Huit réservations concurrentes, un dossier et un acquéreur (78.543656ms)
+  ✔ Saut d’étape et changement manuel du statut interdits (10.622582ms)
+  ✔ Réception, document, contrôle SHA-256 et URL temporaire (90.532603ms)
+  ✔ Séquestre, TVA TTC, déblocage unique et dépassement (31.169891ms)
+  ✔ Vente puis expédition, pas de revente après clôture (40.324838ms)
+  ✔ Résiliation soumise à la DAF et retour au stock (39.879067ms)
+  ✔ Colonnes typées, vues, export Excel / CSV et archivage (114.584973ms)
+  ✔ Imports CSV et XLSX atomiques (34.116519ms)
+  ✔ Journal protégé contre écrasement et suppression (23.628228ms)
+✔ Transaction de bout en bout sur PostgreSQL (1352.405338ms)
+ℹ tests 39
 ℹ suites 0
-ℹ pass 36
+ℹ pass 39
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 21024.92764
+ℹ duration_ms 23982.276138
 
-> oro-stocks@1.0.4 build
+> oro-stocks@1.0.5 build
 > next build --webpack
 
 ▲ Next.js 16.5.3 (webpack)
-✓ Running next.config.mjs took 13ms
+✓ Running next.config.mjs took 15ms
 - Experiments (use with caution):
   · cpus: 2
 
   Creating an optimized production build ...
 ✓ Compiled successfully in 3.5s
   Running TypeScript ...
-  Finished TypeScript in 2.8s ...
+  Finished TypeScript in 4.0s ...
   Collecting page data using 2 workers ...
   Generating static pages using 2 workers (0/11) ...
   Generating static pages using 2 workers (2/11)
   Generating static pages using 2 workers (5/11)
   Generating static pages using 2 workers (8/11)
-✓ Generating static pages using 2 workers (11/11) in 194ms
+✓ Generating static pages using 2 workers (11/11) in 202ms
   Finalizing page optimization ...
   Collecting build traces ...
 
@@ -148,7 +155,7 @@ Route (app)
 ƒ  (Dynamic)  server-rendered on demand
 
 
-> oro-stocks@1.0.4 check:access
+> oro-stocks@1.0.5 check:access
 > node --import tsx scripts/check-access.ts
 
 Migration appliquée 001_core.sql
@@ -156,14 +163,19 @@ Migration appliquée 002_rules.sql
 Migration appliquée 003_realtime.sql
 Migration appliquée 004_devices.sql
 ▲ Next.js 16.5.3
-- Local:         http://127.0.0.1:37433
-- Network:       http://127.0.0.1:37433
-✓ Ready in 93ms
-✓ Running next.config.mjs took 13ms
+- Local:         http://127.0.0.1:37973
+- Network:       http://127.0.0.1:37973
+✓ Ready in 99ms
+✓ Running next.config.mjs took 18ms
+OK HTTPS local avec certificat vérifié et méthode unique par adresse
 Connexion 401 /api/auth/error
 Connexion 200 /
 Connexion 401 /api/auth/error
 Connexion 200 /
+Connexion 200 /
+Connexion 200 /
+Connexion 200 /
+OK cinq rôles, liste privée, contrôle de disponibilité et refus du titre en double
 Connexion 200 /
 Connexion 401 /api/auth/error
 OK validation initiale, compte professionnel, activation, déconnexion, reconnexion, révocation

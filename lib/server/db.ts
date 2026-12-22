@@ -32,7 +32,7 @@ export async function closePool() {
 }
 export type Tx = Parameters<Parameters<ReturnType<typeof db>['transaction']>[0]>[0]
 export type Access = { mode: 'local' | 'device'; grants: string[]; fingerprint?: string }
-export type Principal = { email: string; sub: string; tenant?: string; access?: Access }
+export type Principal = { email: string; tenant?: string; access: Access }
 export type Actor = { id: string; tenant_id: string; name: string; role: string; email: string }
 export async function context(tx: Tx, tenant: string, actor = '') {
   await tx.execute(
@@ -46,39 +46,6 @@ async function active(tx: Tx, email: string) {
     .from(users)
     .where(and(eq(users.email, email), eq(users.is_active, true)))
     .orderBy(users.tenant_id)
-}
-async function memberships(tx: Tx, email: string, sub: string, login = false) {
-  return (await active(tx, email)).filter((u) => u.google_sub === sub || (login && !u.google_sub))
-}
-export async function login(email: string, sub: string, picture: string | null, verified: boolean) {
-  email = email.trim().toLowerCase()
-  if (!verified || !sub || !/^[^@ ]+@gmail\.com$/.test(email)) return false
-  return db().transaction(async (tx) => {
-    const list = await memberships(tx, email, sub, true)
-    let found = false
-    for (const u of list) {
-      await context(tx, u.tenant_id, u.id)
-      const rows = await tx
-        .update(users)
-        .set({
-          auth_provider: 'GOOGLE',
-          google_sub: sub,
-          avatar_url: picture,
-          last_login_at: sql`now()`,
-        })
-        .where(
-          and(
-            eq(users.id, u.id),
-            eq(users.tenant_id, u.tenant_id),
-            eq(users.is_active, true),
-            sql`(google_sub is null or google_sub=${sub})`,
-          ),
-        )
-        .returning({ id: users.id })
-      if (rows.length) found = true
-    }
-    return found
-  })
 }
 async function authorized(tx: Tx, email: string, access: Access, signingIn = false) {
   const list = []
@@ -126,6 +93,18 @@ async function authorized(tx: Tx, email: string, access: Access, signingIn = fal
   }
   return list
 }
+export async function demoAccount(email: string): Promise<Principal> {
+  const url = new URL(process.env.DATABASE_URL || '')
+  check(
+    url.hostname === '127.0.0.1' &&
+      url.pathname === '/oro_stocks_demo' &&
+      process.env.NODE_ENV !== 'production',
+    'Base de recette locale uniquement',
+    403,
+  )
+  const grants = await db().transaction(async (tx) => (await active(tx, email)).map((u) => u.access_id))
+  return { email, access: { mode: 'local', grants } }
+}
 export async function startAccess(email: string, access: Access) {
   return db().transaction(async (tx) => (await authorized(tx, email, access, true)).map((u) => u.grant))
 }
@@ -134,9 +113,7 @@ export async function scoped<T>(
   fn: (tx: Tx, user: Actor, orgs: { name: string; id: string }[]) => Promise<T>,
 ) {
   return db().transaction(async (tx) => {
-    const list = who.access
-      ? await authorized(tx, who.email, who.access)
-      : await memberships(tx, who.email, who.sub)
+    const list = await authorized(tx, who.email, who.access)
     const selected = who.tenant ? list.find((x) => x.tenant_id === who.tenant) : list[0]
     check(selected, 'Compte inactif ou société non autorisée', 403)
     const orgs = []
@@ -159,7 +136,7 @@ export async function scoped<T>(
         and(
           eq(users.id, selected.id),
           eq(users.tenant_id, selected.tenant_id),
-          who.access ? eq(users.email, who.email) : eq(users.google_sub, who.sub),
+          eq(users.email, who.email),
           eq(users.is_active, true),
         ),
       )

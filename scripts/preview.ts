@@ -1,3 +1,4 @@
+import { demoAccount } from '../lib/server/db'
 // Produit une visite statique. La source est toujours une nouvelle base temporaire.
 import { build } from 'esbuild'
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises'
@@ -5,7 +6,7 @@ import path from 'node:path'
 import postcss from 'postcss'
 import tailwind from '@tailwindcss/postcss'
 import { temporaryDatabase } from './local'
-import { seed, demoWho } from './fixtures'
+import { seed, demoEmail } from './fixtures'
 import { snapshot } from '../lib/server/read'
 import { scoped } from '../lib/server/db'
 const dir = path.resolve(process.argv[2] || '.local/visite')
@@ -13,7 +14,7 @@ await mkdir(dir, { recursive: true })
 const pg = await temporaryDatabase()
 try {
   await seed(pg.directory)
-  const data = await scoped(demoWho, snapshot)
+  const data = await scoped(await demoAccount(demoEmail), snapshot)
   data.audit = data.audit.slice(0, 40)
   data.integrations = null
   const entry = `import React from "react";import {createRoot} from "react-dom/client";import Workspace from "./components/Workspace";const data=${JSON.stringify(data)};createRoot(document.getElementById("app")).render(<Workspace initial={data}/>)`

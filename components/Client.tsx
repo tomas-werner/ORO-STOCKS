@@ -72,11 +72,7 @@ export default function Client({ mode }: { mode: Mode }) {
         ) : (
           <p>Accédez au stock et aux dossiers de votre société.</p>
         )}
-        {mode === 'google' ? (
-          <button className="btn primary w-full" onClick={() => signIn('google', { callbackUrl: '/' })}>
-            Se connecter avec Google
-          </button>
-        ) : mode === 'off' ? (
+        {mode === 'off' ? (
           <p className="notice">
             Accès à configurer sur le serveur. Pour la recette locale, lancez <b>npm run local</b>.
           </p>

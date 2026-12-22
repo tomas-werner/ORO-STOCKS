@@ -1,3 +1,4 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { temporaryDatabase } from '../scripts/local'
@@ -17,9 +18,10 @@ test(
       await shutdownEvents()
       await db.stop()
     })
-    const p = { email: 'demo1@gmail.com', sub: 'id1' },
-      q = { email: 'demo2@gmail.com', sub: 'id2' }
-    for (const a of [p, q]) await ownerTx((tx) => initCompany(tx, a.sub, a.email, 'Test', a.sub))
+    for (const email of ['demo1@gmail.com', 'demo2@gmail.com'])
+      await ownerTx((tx) => initCompany(tx, email, email))
+    const p = await demoAccount('demo1@gmail.com'),
+      q = await demoAccount('demo2@gmail.com')
     const r = await changes(p, stop.signal)
     const reader = r.body!.getReader()
     await reader.read()

@@ -1,8 +1,9 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { temporaryDatabase } from '../scripts/local'
 import { migrate, withOwner } from '../scripts/database'
-import { demoWho, seed } from '../scripts/fixtures'
+import { demoEmail, seed } from '../scripts/fixtures'
 import { scoped } from '../lib/server/db'
 import { snapshot } from '../lib/server/read'
 import { readFile } from 'node:fs/promises'
@@ -13,10 +14,10 @@ test('Restauration physique locale et rapprochement des pièces fictives', async
   const db = await temporaryDatabase()
   t.after(db.stop)
   await seed(db.directory)
-  const before = await scoped(demoWho, snapshot)
+  const before = await scoped(await demoAccount(demoEmail), snapshot)
   await db.restoreCopy()
   await migrate()
-  const after = await scoped(demoWho, snapshot)
+  const after = await scoped(await demoAccount(demoEmail), snapshot)
   for (const name of [
     'projects',
     'units',

@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +12,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "check:services": "node --import tsx scripts/services.ts",
+    "check:production": "node --import tsx scripts/production.ts --check",
+    "production": "node --import tsx scripts/production.ts",
     "access:approve": "node --import tsx scripts/approve-device.ts",
     "db:migrate": "node --import tsx scripts/migrate.ts",
     "db:init": "node --import tsx scripts/init.ts",

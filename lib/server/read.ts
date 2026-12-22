@@ -141,7 +141,6 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     integrations: admin
       ? {
           postgres: true,
-          google: !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
           cloudinary: !!(
             process.env.CLOUDINARY_CLOUD_NAME &&
             process.env.CLOUDINARY_API_KEY &&

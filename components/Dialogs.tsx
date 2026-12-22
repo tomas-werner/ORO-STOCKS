@@ -186,7 +186,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       list.push(projectInput)
       add('lot_code', 'Code du lot')
       select('kind', 'Type de bien', [...kinds], kinds[0])
-      add('tf_individuel', 'Titre individuel', '', true)
+      add('tf_individuel', 'Titre individuel', '', data.accessMode !== 'device')
       number('area', 'Surface (m²)')
       number('base_price', 'Prix de base TTC (DH)')
       break
@@ -387,6 +387,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     for (const name of ['is_escrow', 'is_active', 'is_archived'])
       if (v[name]) payload[name] = v[name] === 'yes'
     if (k === 'approveDevice' || k === 'revokeDevice') payload.id = id
+    if (k === 'unit') payload.availableConfirmed = v.availableConfirmed === 'on'
     if (k === 'user' && u) payload.email = u.email
     if (['tracking', 'remind', 'validate'].includes(k)) payload.id = a!.id
     if (k === 'act') {
@@ -506,6 +507,12 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                 </label>
               )}
             </div>
+            {k === 'unit' && data.accessMode === 'device' && (
+              <label className="notice">
+                <input type="checkbox" name="availableConfirmed" required /> J’ai vérifié le titre, le
+                prix et la disponibilité du lot sur le référentiel validé.
+              </label>
+            )}
             {k === 'import' && issue && (
               <p role="alert" className="failure">
                 {issue}

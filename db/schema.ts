@@ -28,7 +28,6 @@ export const users = pgTable('users', {
   role: t(),
   auth_provider: t().default('DEVICE'),
   access_id: u().defaultRandom(),
-  google_sub: text(),
   avatar_url: text(),
   is_active: boolean().notNull().default(true),
   last_login_at: time(),

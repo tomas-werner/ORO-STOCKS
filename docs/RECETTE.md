@@ -1,6 +1,6 @@
 # Recette technique du 22 décembre 2026
 
-**Résultat local** — 36 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 39 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
@@ -11,8 +11,8 @@
 | Contrôles de migration | Refus de deux bases ou points de connexion Neon incompatibles et d’un rôle disposant de CREATEROLE. URLs Neon simulées. |
 | Concurrence | Huit ouvertures du même lot. Un seul dossier et un acquéreur conservés |
 | Appareils | Refus avant approbation, rejet d’un code périmé, contrôle de la société et de la liste privée, déconnexion, reconnexion, révocation, puis refus après désactivation et réactivation |
-| Application compilée | Essai HTTP avec deux navigateurs simulés et PostgreSQL temporaire, validation du premier appareil administrateur depuis le terminal |
-| Comptes | Gmail non vérifié, inconnu, désactivé ou lié à un autre identifiant refusé dans les tests simulés |
+| Application compilée | Essai HTTPS local avec certificat vérifié, validation du premier administrateur par le terminal, cinq rôles, refus du titre en double et de la disponibilité non confirmée |
+| Comptes | Une seule méthode de connexion par adresse. Comptes inconnus et désactivés refusés |
 | Cloisonnement | Compte multi-société, requêtes inter-sociétés et notifications testés |
 | Actes | Ordre, validation unique, réception, références d’expédition, clôture, résiliation et réouverture du lot |
 | Retards | Seuil de 30 jours, dépassement, relance et arrêt du décompte à réception |
@@ -22,6 +22,7 @@
 | Contrôle d’import | Le premier envoi laisse le stock inchangé. Les changements de projet ou de prix, les titres en double, le statut vendu et la confirmation manquante sont refusés. |
 | Volume, essai complémentaire | Contrôle de 2 000 lots fictifs, confirmation, export XLSX et relecture de 1 900 001 000 DH. Le fichier de 2 001 lots est rejeté. |
 | Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
+| Production | Contrôles de séparation des secrets, adresses PostgreSQL, HTTPS, préparation isolée et refus du droit de suppression |
 | Journal | Tentatives de suppression et de vidage rejetées |
 | Navigateur | Six onglets consultés. Filtre de projet de 96 à 24 lots, 5 dossiers en retard. Ajout d’un lot temporaire, brouillon commercial, retrait du disponible et lecture par le service juridique |
 
@@ -36,4 +37,4 @@ Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune al
 - [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.
 - [ ] Exécuter un essai métier complet par rôle avec les fichiers Excel de recette puis rapprocher les totaux avec la comptabilité.
 
-Le déploiement privé concerne uniquement l’aperçu avec données fictives. Les services réels n’ont reçu aucune pièce de cette recette.
+Les tests automatisés utilisent des données fictives et un serveur temporaire. La validation du compte documentaire de destination est indépendante de ces tests.

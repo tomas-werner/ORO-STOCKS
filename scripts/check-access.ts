@@ -1,4 +1,9 @@
-// Serveur de production en boucle locale. Le client simule le mandataire HTTPS.
+// Recette isolée. Le client valide le certificat du mandataire HTTPS local.
+import { createServer as httpsServer, request as secureRequest } from 'node:https'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:net'
 import { temporaryDatabase } from '../scripts/local'
 import { ownerTx, initCompany } from '../scripts/database'
@@ -13,20 +18,83 @@ const info = socket.address()
 assert.ok(info && typeof info !== 'string')
 const port = info.port
 await new Promise<void>((ok) => socket.close(() => ok()))
-const pg = await temporaryDatabase()
 const host = 'oro.example.org',
   origin = 'https://' + host,
   admin = 'admin@example.org',
   agent = 'commercial@example.org'
+async function tlsProxy() {
+  const dir = await mkdtemp(join(tmpdir(), 'oro-tls-'))
+  const priv = join(dir, 'key.pem'),
+    pub = join(dir, 'cert.pem')
+  try {
+    execFileSync(
+      'openssl',
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-sha256',
+        '-nodes',
+        '-days',
+        '1',
+        '-keyout',
+        priv,
+        '-out',
+        pub,
+        '-subj',
+        '/CN=' + host,
+        '-addext',
+        'subjectAltName=DNS:' + host,
+      ],
+      { stdio: 'ignore' },
+    )
+    const cert = await readFile(pub)
+    const server = httpsServer(
+      { cert, key: await readFile(priv), minVersion: 'TLSv1.2' },
+      (req, res) => {
+        const upstream = request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            method: req.method,
+            path: req.url,
+            headers: {
+              ...req.headers,
+              host,
+              'x-forwarded-proto': 'https',
+            },
+          },
+          (r) => {
+            res.writeHead(r.statusCode || 502, r.headers)
+            r.pipe(res)
+          },
+        )
+        upstream.on('error', () => {
+          res.writeHead(502)
+          res.end()
+        })
+        req.pipe(upstream)
+      },
+    )
+    await new Promise<void>((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', () => ok()))
+    const bound = server.address()
+    assert.ok(bound && typeof bound !== 'string')
+    return { server, cert, port: bound.port }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+const pg = await temporaryDatabase()
 Object.assign(process.env, {
   AUTH_SECRET: randomBytes(48).toString('hex'),
   ADMIN_EMAIL: admin,
   COMPANY_NAME: 'Agence',
   NEXTAUTH_URL: origin,
-  ORO_AUTH_MODE: 'device',
   PS_DEMO: '0',
 })
 await ownerTx((tx) => initCompany(tx, 'Agence', admin))
+const proxy = await tlsProxy()
 const p = spawn(
   process.execPath,
   ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(port)],
@@ -41,16 +109,19 @@ function client() {
           ? new URLSearchParams(data as Record<string, string>).toString()
           : JSON.stringify(data)
         : undefined
-      const req = request(
+      const req = secureRequest(
         {
           hostname: '127.0.0.1',
-          port,
+          port: proxy.port,
+          ca: proxy.cert,
+          servername: host,
+          rejectUnauthorized: true,
+          agent: false,
           path: '/api/' + path,
           method: data ? 'POST' : 'GET',
           headers: {
             host,
             origin,
-            'x-forwarded-proto': 'https',
             'X-Requested-With': 'ORO STOCKS',
             'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json',
             cookie: Array.from(cookies)
@@ -59,7 +130,20 @@ function client() {
           },
         },
         (r) => {
+          if (!('encrypted' in r.socket && r.socket.encrypted)) {
+            reject(Error('HTTPS absent'))
+            return
+          }
           for (const c of r.headers['set-cookie'] || []) {
+            if (
+              (c.includes('session-token=') || c.startsWith('__Host-oro-browser=')) &&
+              !['secure', 'httponly', 'samesite=lax'].every((v) =>
+                c.toLowerCase().split(/;\s*/).includes(v),
+              )
+            ) {
+              reject(Error('Attribut de cookie manquant'))
+              return
+            }
             const [k, v] = c.split(';')[0].split('=')
             if (v) cookies.set(k, v)
             else cookies.delete(k)
@@ -104,6 +188,10 @@ try {
     }
   }
   assert.ok(ready)
+  const [providerStatus, providers] = await a.send('auth/providers')
+  assert.equal(providerStatus, 200)
+  assert.deepEqual(Object.keys(providers), ['oro'])
+  console.log('OK HTTPS local avec certificat vérifié et méthode unique par adresse')
   assert.equal(await a.login(admin), 401)
   const [status, pair] = await a.send('access', { email: admin })
   assert.equal(status, 200)
@@ -134,6 +222,66 @@ try {
   assert.equal(await b.login(agent), 200)
   assert.equal((await b.send('data'))[1].user.role, 'COMMERCIAL')
   assert.equal((await b.send('data'))[1].team.length, 0)
+  const clients = new Map<string, ReturnType<typeof client>>()
+  for (const role of ['DAF', 'JURIDIQUE', 'COMPTABLE']) {
+    const c = client(),
+      email = role.toLowerCase() + '@example.org'
+    const [status, user] = await a.send('actions', {
+      action: 'user',
+      name: role,
+      email,
+      role,
+      is_active: true,
+    })
+    assert.equal(status, 200)
+    const [, challenge] = await c.send('access', { email })
+    assert.equal(
+      (
+        await a.send('actions', {
+          action: 'approveDevice',
+          id: user.id,
+          code: challenge.code,
+          label: role,
+        })
+      )[0],
+      200,
+    )
+    assert.equal(await c.login(email), 200)
+    const [, snapshot] = await c.send('data')
+    assert.equal(snapshot.user.role, role)
+    assert.equal(snapshot.team.length, 0)
+    assert.equal((await c.send('actions', { action: 'revokeDevice', id: d.id }))[0], 403)
+    clients.set(role, c)
+  }
+  const [, project] = await a.send('actions', {
+    action: 'project',
+    name: 'Test',
+    city: 'Fès',
+    tf_mere: 'TEST/001',
+  })
+  const unit = {
+    action: 'unit',
+    project_id: project.id,
+    lot_code: 'TEST-001',
+    kind: 'Appartement',
+    tf_individuel: 'TEST / 002',
+    area: 73,
+    base_price: 950000,
+    availableConfirmed: true,
+  }
+  const legal = clients.get('JURIDIQUE')!
+  for (const diff of [{ availableConfirmed: false }, { base_price: 0 }, { tf_individuel: '' }]) {
+    assert.equal((await legal.send('actions', { ...unit, ...diff }))[0], 422)
+  }
+  assert.equal((await b.send('actions', unit))[0], 403)
+  assert.equal((await clients.get('COMPTABLE')!.send('actions', unit))[0], 403)
+  assert.equal((await legal.send('actions', unit))[0], 200)
+  assert.equal(
+    (await legal.send('actions', { ...unit, lot_code: 'TEST-002', tf_individuel: 'test/002' }))[0],
+    409,
+  )
+  assert.equal((await b.send('data'))[1].units.length, 1)
+  console.log('OK cinq rôles, liste privée, contrôle de disponibilité et refus du titre en double')
   const [, csrf] = await b.send('auth/csrf')
   await b.send(
     'auth/signout',
@@ -149,6 +297,8 @@ try {
     'OK validation initiale, compte professionnel, activation, déconnexion, reconnexion, révocation',
   )
 } finally {
+  proxy.server.close()
+  proxy.server.closeAllConnections()
   p.kill('SIGTERM')
   await pg.stop()
 }

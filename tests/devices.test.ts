@@ -1,3 +1,4 @@
+import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -23,14 +24,14 @@ test('Appareil autorisé, accès cloisonné et révocable', async (t) => {
   Object.assign(process.env, {
     AUTH_SECRET: secret(),
     NEXTAUTH_URL: origin,
-    ORO_AUTH_MODE: 'device',
     PS_DEMO: '0',
   })
-  const admin = { email: 'admin@example.org', sub: 'google-test' }
+  const adminEmail = 'admin@example.org'
   const init = async (name: string) =>
-    ownerTx((tx) => initCompany(tx, name, admin.email, 'Administrateur', admin.sub))
+    ownerTx((tx) => initCompany(tx, name, adminEmail, 'Administrateur'))
   const a = await init('Projet A'),
     b = await init('Projet B')
+  const admin = await demoAccount(adminEmail)
   const act = (tenant: string, input: unknown) =>
     scoped({ ...admin, tenant }, (tx, u) => execute(tx, u, input))
   const member = {

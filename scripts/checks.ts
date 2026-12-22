@@ -17,6 +17,8 @@ export async function checkDatabase(connectionString: string) {
           FROM pg_roles WHERE rolname=current_user)
         AND NOT pg_has_role((SELECT datdba FROM pg_database WHERE datname=current_database()),'MEMBER')
         AND NOT has_table_privilege('public.audit_logs','UPDATE,DELETE,TRUNCATE')
+        AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspname='oro_preparation' AND has_schema_privilege(oid,'USAGE'))
+        AND NOT bool_or(has_table_privilege(oid,'DELETE,TRUNCATE'))
         AND EXISTS(SELECT FROM pg_index WHERE indexrelid='public.uq_one_active_deal_per_unit'::regclass
           AND indrelid='public.deals'::regclass AND indisvalid AND indisunique AND indpred IS NOT NULL)
         AND count(*)=14

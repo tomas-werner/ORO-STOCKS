@@ -77,20 +77,12 @@ export async function migrate() {
     await c.query('commit')
   })
 }
-export async function initCompany(
-  tx: Tx,
-  name: string,
-  email: string,
-  adminName = 'Administration',
-  sub?: string,
-) {
+export async function initCompany(tx: Tx, name: string, email: string, adminName = 'Administration') {
   const tenant_id = randomUUID(),
     id = randomUUID()
   await context(tx, tenant_id)
   await tx.insert(tenants).values({ id: tenant_id, name })
-  await tx
-    .insert(users)
-    .values({ id, tenant_id, name: adminName, email, role: 'ADMIN', google_sub: sub })
+  await tx.insert(users).values({ id, tenant_id, name: adminName, email, role: 'ADMIN' })
   await context(tx, tenant_id, id)
   return { id, tenant_id, name: adminName, email, role: 'ADMIN' }
 }
