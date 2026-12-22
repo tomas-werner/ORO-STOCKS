@@ -29,6 +29,8 @@ const titles: Record<string, string> = {
   project: 'Projet',
   notary: 'Notaire',
   user: 'Compte autorisé',
+  approveDevice: 'Autoriser un appareil',
+  revokeDevice: 'Révoquer un appareil',
   field: 'Colonne personnalisée',
   custom: 'Valeurs personnalisées',
   payment: 'Saisir un paiement',
@@ -156,11 +158,27 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       add('phone', 'Téléphone', n?.phone, true)
       add('email', 'E-mail', n?.email, true, 'email')
       break
+    case 'approveDevice':
+      add('label', 'Nom de l’appareil')
+      add('code', 'Code transmis par l’utilisateur')
+      note =
+        'Confirmez l’identité de ' +
+        u?.name +
+        ' (' +
+        u?.email +
+        ') par un canal connu avant de valider. Cet appareil sera autorisé pour 90 jours.'
+      break
+    case 'revokeDevice':
+      note =
+        'Le navigateur « ' +
+        data.devices.find((d) => d.id === id)?.label +
+        ' » perdra son accès à cette société dès la prochaine requête. Une nouvelle validation sera nécessaire.'
+      break
     case 'user':
       add('name', 'Nom complet', u?.name)
-      add('email', 'Adresse Gmail', u?.email, false, 'email')
+      add('email', 'Adresse e-mail', u?.email, false, 'email')
       list[1].disabled = !!u
-      select('role', 'Rôle', [...roles], u?.role)
+      select('role', 'Rôle', [...roles], u?.role || 'COMMERCIAL')
       select('is_active', 'Accès actif', status, u?.is_active === false ? 'no' : 'yes')
       note = 'Les droits sont relus à chaque requête. Une adresse existante met à jour son compte.'
       break
@@ -368,6 +386,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     }
     for (const name of ['is_escrow', 'is_active', 'is_archived'])
       if (v[name]) payload[name] = v[name] === 'yes'
+    if (k === 'approveDevice' || k === 'revokeDevice') payload.id = id
     if (k === 'user' && u) payload.email = u.email
     if (['tracking', 'remind', 'validate'].includes(k)) payload.id = a!.id
     if (k === 'act') {
@@ -519,19 +538,23 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
               <button type="submit" className="btn primary" disabled={busy || inspecting}>
                 {busy
                   ? 'Traitement…'
-                  : k === 'validate'
-                    ? 'Confirmer la validation'
-                    : k === 'columns'
-                      ? 'Appliquer'
-                      : k === 'upload'
-                        ? 'Déposer et vérifier'
-                        : k === 'import'
-                          ? inspecting
-                            ? 'Contrôle…'
-                            : report
-                              ? 'Confirmer l’import'
-                              : 'Contrôler le fichier'
-                          : 'Enregistrer'}
+                  : k === 'approveDevice'
+                    ? 'Autoriser'
+                    : k === 'revokeDevice'
+                      ? 'Révoquer'
+                      : k === 'validate'
+                        ? 'Confirmer la validation'
+                        : k === 'columns'
+                          ? 'Appliquer'
+                          : k === 'upload'
+                            ? 'Déposer et vérifier'
+                            : k === 'import'
+                              ? inspecting
+                                ? 'Contrôle…'
+                                : report
+                                  ? 'Confirmer l’import'
+                                  : 'Contrôler le fichier'
+                              : 'Enregistrer'}
               </button>
             </div>
           </form>

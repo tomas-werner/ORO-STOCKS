@@ -361,7 +361,7 @@ export default function Workspace({
             })}
           </nav>
           <div className="sidefoot">
-            {(preview || demo) && (
+            {(preview || demo || persistent) && (
               <div className="previewInfo">
                 <span>
                   <Info size={16} />
@@ -371,7 +371,7 @@ export default function Workspace({
                   {preview
                     ? 'Lecture seule · Données fictives'
                     : persistent
-                      ? 'Données conservées · Rôle simulé'
+                      ? 'Données fictives conservées'
                       : 'Base temporaire · Rôle simulé'}
                 </small>
                 {demo && (
@@ -457,7 +457,7 @@ export default function Workspace({
             </div>
           </header>
           <main className="content">
-            {mobile && (preview || demo) && (
+            {mobile && (preview || demo || persistent) && (
               <p className="mobileTag">
                 {preview
                   ? 'Aperçu privé · Données fictives en lecture seule'

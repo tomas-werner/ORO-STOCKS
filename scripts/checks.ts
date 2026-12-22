@@ -19,7 +19,7 @@ export async function checkDatabase(connectionString: string) {
         AND NOT has_table_privilege('public.audit_logs','UPDATE,DELETE,TRUNCATE')
         AND EXISTS(SELECT FROM pg_index WHERE indexrelid='public.uq_one_active_deal_per_unit'::regclass
           AND indrelid='public.deals'::regclass AND indisvalid AND indisunique AND indpred IS NOT NULL)
-        AND count(*)=13
+        AND count(*)=14
         AND bool_and(relrowsecurity AND relforcerowsecurity AND NOT pg_has_role(relowner,'MEMBER')
           AND has_table_privilege(oid,'SELECT')
           AND (relname='tenants' OR has_table_privilege(oid,'INSERT'))
@@ -27,7 +27,7 @@ export async function checkDatabase(connectionString: string) {
         AS ok
       FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'
         AND relname IN ('tenants','users','projects','units','clients','notaries','deals',
-        'notary_acts','payments','encumbrances','custom_field_definitions','saved_views','audit_logs')`)
+        'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','audit_logs')`)
     await client.query('ROLLBACK')
     if (result.rows[0]?.ok !== true) throw Error('Rôle ou schéma incorrect')
   } finally {

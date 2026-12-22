@@ -40,6 +40,11 @@ test('Transaction de bout en bout sur PostgreSQL', async (t) => {
   t.after(pg.stop)
   process.env.AUTH_SECRET = 'X'.repeat(48)
   process.env.NEXTAUTH_URL = 'http://localhost:3000'
+  Object.assign(process.env, {
+    ORO_AUTH_MODE: 'google',
+    GOOGLE_CLIENT_ID: 'simulation',
+    GOOGLE_CLIENT_SECRET: 'simulation',
+  })
   const a = await ownerTx((tx) => initCompany(tx, 'Atlas', admin.email))
   const b = await ownerTx((tx) =>
     initCompany(tx, 'Société 2', 'ps.other@gmail.com', 'Admin 2', 'id-other'),

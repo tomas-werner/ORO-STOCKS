@@ -1593,3 +1593,21 @@ body:has(dialog[open]) {
   color: #6550a9;
   background: #f0ecfc;
 }
+
+.login .panel {width:100%; min-width:0}
+.accessForm,.accessForm label,.pairBox {display:grid;gap:12px;min-width:0}
+.accessForm {margin:12px 0}
+.accessForm label {gap:7px;font-size:.88rem;font-weight:600}
+.accessForm input {width:100%;padding:12px;border:1px solid #becdd3;border-radius:9px;font-weight:400}
+.accessLink {color:var(--accent);font-size:.83rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.accessLink:disabled {color:var(--muted)}
+.pairBox {background:var(--pale);padding:16px;border-radius:12px}
+.pairBox p{font-size:.86rem}
+.pairBox code {overflow-wrap:anywhere;user-select:all;line-height:1.55}
+.accessTable {overflow-x:auto}
+.accessTable table {text-align:left;width:100%;font-size:.86rem}
+.accessTable td,.accessTable th{padding:14px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.accessTable th {background:#f5f8fa;color:var(--muted)}
+.accessTable small {display:block;margin-top:3px;color:var(--muted)}
+.accessDevice{display:flex;align-items:center;gap:9px;font-size:.8rem;margin-top:10px}
+@media(max-width:480px){.login .panel{padding:22px}.accessForm small{overflow-wrap:anywhere}}

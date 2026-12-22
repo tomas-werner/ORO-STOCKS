@@ -1,6 +1,6 @@
 # ORO STOCKS · Fiche de livraison et de décision
 
-**Version 1.0.3 · 21 décembre 2026 · Recette locale**
+**Version 1.0.4 · 22 décembre 2026 · Recette locale**
 
 Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le logo et les couleurs actuels sont provisoires. Pour intégrer ultérieurement la charte du client, modifier le composant Logo dans `components/context.tsx`, l’icône dans `app/icon.svg`, les variables et polices dans `app/globals.css`.
 
@@ -28,7 +28,8 @@ Les accès par rôle sont détaillés dans [Exploitation](EXPLOITATION.md). Cett
 | Objet | Ajouter | Consulter | Modifier | Supprimer ou retirer |
 | --- | --- | --- | --- | --- |
 | Projet et notaire | Admin | Selon rôle | Fiche par admin | Suppression et archivage absents |
-| Utilisateur | Admin | Admin | Nom, rôle et activation par adresse Gmail | Désactivation, historique conservé |
+| Appareil | Admin avec code communiqué | Admin | Nom à la création | Révocation par société, historique conservé |
+| Utilisateur | Admin | Admin | Nom, rôle et activation par adresse e-mail | Désactivation, historique conservé |
 | Lot | Saisie ou import par juridique ou admin | Le commercial voit le disponible | Données personnalisées et hypothèque. Identité, prix de base et surface sans éditeur après création | Aucune suppression |
 | Dossier et acquéreur | Brouillon par commercial, juridique ou admin | Selon rôle | Suivi et champs personnalisés. Pas de correction générale du prix ou de l’acquéreur | Résiliation documentée avant clôture, validée par DAF ou admin |
 | Acte et PDF | Juridique ou admin | Juridique, DAF, admin | Suivi avant validation. PDF enregistré non remplaçable directement | Pièce conservée |
@@ -47,12 +48,12 @@ Deux adaptations sous licence MIT sont décrites avec leurs versions dans [le co
 2. Les actions actuelles sont conservées suivant la matrice ci-dessus. Les actes validés, paiements et traces restent conservés.
 3. Confirmer le calcul des retards à partir de la dernière relance ou de l’envoi à défaut. Décider si le regroupement par notaire fait partie de la livraison.
 4. Faire valider les prix et paiements TTC, les taux par opération, le traitement des séquestres et les résiliations avec paiements par la DAF et le juridique. Les remboursements restent à rapprocher séparément.
-5. Installation durable retenue. Gmail et OAuth sont reportés à la dernière étape avant ouverture. Identifier la société, les projets, les notaires, les adresses Gmail et leurs cinq profils, le domaine et les environnements de recette. Conserver tous les secrets hors du dépôt.
+5. Installation durable retenue. La connexion partagée passe par les navigateurs approuvés par un administrateur. Google OAuth reste désactivé. Identifier la société, les projets, les notaires, les adresses autorisées et leurs cinq profils, le domaine et les environnements de recette. Conserver tous les secrets hors du dépôt.
 
 ## Étapes jusqu’à la remise
 
 1. Présenter les six espaces avec les 96 lots fictifs. Pour les écritures, exécuter le parcours décrit dans [README](../README.md) sur la base locale persistante de recette.
 2. Valider les décisions ci-dessus. Ne modifier que les points confirmés, sans ajouter de module.
 3. Effectuer un import témoin puis rapprocher les quantités, titres et montants avec le fichier source. Contrôler les droits de chacun des cinq profils.
-4. Contrôler la base Neon dédiée et Cloudinary privé avec `npm run check:services`, puis activer Google OAuth selon [le guide](DEPLOIEMENT.md). Vérifier l’isolement entre deux sociétés, le refus d’un Gmail inconnu et l’expiration de l’accès au PDF.
+4. Contrôler la base Neon dédiée et Cloudinary privé avec `npm run check:services`, puis autoriser le premier navigateur selon [le guide](DEPLOIEMENT.md). Vérifier l’isolement entre deux sociétés, le refus d’une adresse inconnue et l’expiration de l’accès au PDF.
 5. Rejouer [la recette](RECETTE.md), y compris la résiliation et l’export Excel. Vérifier la restauration et le serveur HTTPS avant les données réelles. Obtenir l’accord du client sur les résultats avant ouverture.

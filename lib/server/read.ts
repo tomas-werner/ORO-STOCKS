@@ -1,4 +1,5 @@
-import { and, desc, eq, asc, inArray } from 'drizzle-orm'
+import { mode } from './mode'
+import { gt, isNull, sql, and, desc, eq, asc, inArray } from 'drizzle-orm'
 import {
   projects,
   units,
@@ -11,6 +12,7 @@ import {
   fields,
   views,
   encumbrances,
+  devices,
   users,
 } from '../../db/schema'
 import type { Tx, Actor } from './db'
@@ -115,6 +117,26 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
       .where(and(eq(views.tenant_id, t), eq(views.user_id, id)))
       .orderBy(views.name),
     team,
+    devices: admin
+      ? await tx
+          .select({
+            id: devices.id,
+            user_id: devices.user_id,
+            label: devices.label,
+            approved_at: devices.approved_at,
+            expires_at: devices.expires_at,
+          })
+          .from(devices)
+          .where(
+            and(
+              eq(devices.tenant_id, t),
+              isNull(devices.revoked_at),
+              gt(devices.expires_at, sql`now()`),
+            ),
+          )
+          .orderBy(desc(devices.approved_at))
+      : [],
+    accessMode: mode(),
     audit,
     integrations: admin
       ? {

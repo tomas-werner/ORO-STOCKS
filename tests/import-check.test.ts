@@ -33,6 +33,11 @@ test('Import HTTP avec vérification et confirmation signée', async (t) => {
     q = await project('B')
   const secret = (process.env.AUTH_SECRET = randomBytes(48).toString('hex'))
   const origin = (process.env.NEXTAUTH_URL = 'http://localhost:3000')
+  Object.assign(process.env, {
+    ORO_AUTH_MODE: 'google',
+    GOOGLE_CLIENT_ID: 'simulation',
+    GOOGLE_CLIENT_SECRET: 'simulation',
+  })
   const token = await encode({ secret, token: who })
   async function submit(rows: string, confirmation?: string, id = p, checked = true) {
     const form = new FormData()

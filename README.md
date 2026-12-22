@@ -2,7 +2,7 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.3 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.4 est un MVP à installer et à valider sur vos comptes de recette.
 
 ## Installation locale durable
 
@@ -14,7 +14,11 @@ bash demarrer-linux.sh
 
 Ouvrir [http://localhost:3000](http://localhost:3000). Le premier démarrage installe les dépendances. Les démarrages suivants retrouvent la base et les PDF du même compte système. Le lancement manuel équivalent est `npm ci` puis `npm run local`. Arrêter le serveur avec Ctrl+C et attendre sa fermeture avant un nouveau démarrage.
 
-**Ce mode est destiné à la recette avec données fictives.** Les cinq profils sont simulés sur le poste, sans Google ni Cloudinary. Ne pas exposer ce serveur sur Internet ni sur le réseau local et ne pas y saisir de dossiers réels. Les URL de base sont générées pour PostgreSQL local. Le serveur de production conserve son contrôle Google et ne permet pas la simulation des rôles.
+**Connexion locale** — saisir `orostocks.demo.admin@gmail.com` sans mot de passe. Dans **Paramètres → Utilisateurs → Ajouter**, indiquer le nom, l’adresse, le rôle et le statut du compte. Pour essayer un autre profil, se déconnecter et saisir son adresse. Les comptes d’essai utilisent les noms `admin`, `daf`, `juridique`, `comptable` et `commercial` dans le format `orostocks.demo.nom@gmail.com`.
+
+Ce mode sans vérification d’identité est réservé à la recette locale avec données fictives. Toute personne ayant accès au poste et connaissant une adresse active peut emprunter son rôle. Ne pas exposer ce serveur sur le réseau ni y saisir de dossiers réels. La simulation par sélecteur de rôle reste réservée à `npm run demo`.
+
+**Site partagé** — l’administrateur autorise chaque nouveau navigateur dans sa société. Les accès suivants se font par adresse seule sur ce navigateur. Gmail, Google OAuth et l’envoi de courriels ne sont pas requis. Consulter le [guide du premier accès](docs/DEPLOIEMENT.md) pour le premier administrateur, la validation et la révocation.
 
 Sauvegarder le dossier complet `~/.oro-stocks/recette-v1` après arrêt du serveur, sur un support privé protégé. Il contient PostgreSQL 17, ses identifiants locaux et les PDF. Pour restaurer sur une plateforme identique, arrêter le serveur, déplacer le dossier existant en lieu sûr puis remettre la copie à son emplacement d’origine avec les droits du propriétaire. Ne jamais archiver ce dossier dans Git. Une seule instance par compte et par répertoire de données.
 
@@ -26,7 +30,7 @@ La visite en lecture seule présente 96 lots, 36 dossiers et 4 programmes fictif
 
 Dans **Stock & Lots**, choisir le projet et le [modèle CSV](public/modele-lots.csv). Le bouton **Contrôler le fichier** affiche la référence du projet, le TF mère, le nombre de lots et les totaux de surface et de prix. Vérifier ces chiffres et la disponibilité de chaque lot sur un état approuvé avant de cocher la confirmation. Seul **Confirmer l’import** ajoute les lots. Un lot dont le statut est incertain reste hors du fichier.
 
-Les [règles d’import](docs/EXPLOITATION.md) précisent les formats acceptés. La commande de [contrôle des services](docs/DEPLOIEMENT.md) peut être utilisée avant de configurer Google.
+Les [règles d’import](docs/EXPLOITATION.md) précisent les formats acceptés. La commande de [contrôle des services](docs/DEPLOIEMENT.md) peut être utilisée sans Google.
 
 ## Premier essai conseillé
 
@@ -55,6 +59,6 @@ Les [règles d’import](docs/EXPLOITATION.md) précisent les formats acceptés.
 ## Documentation
 
 - [Réutilisation des projets GitHub et versions contrôlées](docs/GITHUB.md)
-- [Déploiement sur un serveur Next.js avec Neon, OAuth et Cloudinary](docs/DEPLOIEMENT.md)
+- [Déploiement sur un serveur Next.js avec Neon, validation des appareils et Cloudinary](docs/DEPLOIEMENT.md)
 - [API, habilitations, règles métier et limites](docs/EXPLOITATION.md)
 - [Résultats de recette et essais à réaliser sur les services externes](docs/RECETTE.md)

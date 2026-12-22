@@ -26,11 +26,23 @@ export const users = pgTable('users', {
   email: t(),
   name: t(),
   role: t(),
-  auth_provider: t().default('GOOGLE'),
+  auth_provider: t().default('DEVICE'),
+  access_id: u().defaultRandom(),
   google_sub: text(),
   avatar_url: text(),
   is_active: boolean().notNull().default(true),
   last_login_at: time(),
+})
+export const devices = pgTable('access_devices', {
+  ...base(),
+  user_id: u(),
+  fingerprint: t(),
+  label: t(),
+  approved_at: creation(),
+  expires_at: time()
+    .notNull()
+    .default(sql`now() + interval '90 days'`),
+  revoked_at: time(),
 })
 export const projects = pgTable('projects', { ...base(), name: t(), city: t(), tf_mere: t() })
 export const units = pgTable('units', {

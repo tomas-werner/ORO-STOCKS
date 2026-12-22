@@ -1,7 +1,7 @@
 import pg from 'pg'
 import { drizzle } from 'drizzle-orm/node-postgres'
-import { sql, eq, and } from 'drizzle-orm'
-import { users, tenants } from '../../db/schema'
+import { sql, eq, and, isNull, gt } from 'drizzle-orm'
+import { devices, users, tenants } from '../../db/schema'
 import { Fault, check } from '../shared'
 const globalPg = globalThis as typeof globalThis & { promoPool?: pg.Pool }
 export function db() {
@@ -31,22 +31,24 @@ export async function closePool() {
   delete globalPg.promoPool
 }
 export type Tx = Parameters<Parameters<ReturnType<typeof db>['transaction']>[0]>[0]
-export type Principal = { email: string; sub: string; tenant?: string }
+export type Access = { mode: 'local' | 'device'; grants: string[]; fingerprint?: string }
+export type Principal = { email: string; sub: string; tenant?: string; access?: Access }
 export type Actor = { id: string; tenant_id: string; name: string; role: string; email: string }
 export async function context(tx: Tx, tenant: string, actor = '') {
   await tx.execute(
     sql`select set_config('app.tenant',${tenant},true),set_config('app.actor',${actor},true),set_config('app.email','',true)`,
   )
 }
-export async function memberships(tx: Tx, email: string, sub: string, login = false) {
+async function active(tx: Tx, email: string) {
   await tx.execute(sql`select set_config('app.email',${email},true)`)
-  return (
-    await tx
-      .select()
-      .from(users)
-      .where(and(eq(users.email, email), eq(users.is_active, true)))
-      .orderBy(users.tenant_id)
-  ).filter((u) => u.google_sub === sub || (login && !u.google_sub))
+  return await tx
+    .select()
+    .from(users)
+    .where(and(eq(users.email, email), eq(users.is_active, true)))
+    .orderBy(users.tenant_id)
+}
+async function memberships(tx: Tx, email: string, sub: string, login = false) {
+  return (await active(tx, email)).filter((u) => u.google_sub === sub || (login && !u.google_sub))
 }
 export async function login(email: string, sub: string, picture: string | null, verified: boolean) {
   email = email.trim().toLowerCase()
@@ -58,7 +60,12 @@ export async function login(email: string, sub: string, picture: string | null, 
       await context(tx, u.tenant_id, u.id)
       const rows = await tx
         .update(users)
-        .set({ google_sub: sub, avatar_url: picture, last_login_at: sql`now()` })
+        .set({
+          auth_provider: 'GOOGLE',
+          google_sub: sub,
+          avatar_url: picture,
+          last_login_at: sql`now()`,
+        })
         .where(
           and(
             eq(users.id, u.id),
@@ -73,12 +80,63 @@ export async function login(email: string, sub: string, picture: string | null, 
     return found
   })
 }
+async function authorized(tx: Tx, email: string, access: Access, signingIn = false) {
+  const list = []
+  for (const u of await active(tx, email)) {
+    await context(tx, u.tenant_id, u.id)
+    const [current] = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          eq(users.id, u.id),
+          eq(users.tenant_id, u.tenant_id),
+          eq(users.email, email),
+          eq(users.is_active, true),
+        ),
+      )
+      .for(signingIn ? 'update' : 'share')
+    if (!current) continue
+    let grant = current.access_id
+    if (access.mode === 'device') {
+      if (!access.fingerprint) continue
+      const [device] = await tx
+        .select({ id: devices.id })
+        .from(devices)
+        .where(
+          and(
+            eq(devices.tenant_id, u.tenant_id),
+            eq(devices.user_id, u.id),
+            eq(devices.fingerprint, access.fingerprint),
+            isNull(devices.revoked_at),
+            gt(devices.expires_at, sql`now()`),
+          ),
+        )
+        .for('share')
+      if (!device) continue
+      grant = device.id
+    }
+    if (!signingIn && !access.grants.includes(grant)) continue
+    if (signingIn)
+      await tx
+        .update(users)
+        .set({ auth_provider: access.mode === 'local' ? 'LOCAL' : 'DEVICE', last_login_at: sql`now()` })
+        .where(and(eq(users.tenant_id, u.tenant_id), eq(users.id, u.id)))
+    list.push({ ...current, grant })
+  }
+  return list
+}
+export async function startAccess(email: string, access: Access) {
+  return db().transaction(async (tx) => (await authorized(tx, email, access, true)).map((u) => u.grant))
+}
 export async function scoped<T>(
   who: Principal,
   fn: (tx: Tx, user: Actor, orgs: { name: string; id: string }[]) => Promise<T>,
 ) {
   return db().transaction(async (tx) => {
-    const list = await memberships(tx, who.email, who.sub)
+    const list = who.access
+      ? await authorized(tx, who.email, who.access)
+      : await memberships(tx, who.email, who.sub)
     const selected = who.tenant ? list.find((x) => x.tenant_id === who.tenant) : list[0]
     check(selected, 'Compte inactif ou société non autorisée', 403)
     const orgs = []
@@ -101,7 +159,7 @@ export async function scoped<T>(
         and(
           eq(users.id, selected.id),
           eq(users.tenant_id, selected.tenant_id),
-          eq(users.google_sub, who.sub),
+          who.access ? eq(users.email, who.email) : eq(users.google_sub, who.sub),
           eq(users.is_active, true),
         ),
       )

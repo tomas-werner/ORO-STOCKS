@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +12,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "check:services": "node --import tsx scripts/services.ts",
+    "access:approve": "node --import tsx scripts/approve-device.ts",
     "db:migrate": "node --import tsx scripts/migrate.ts",
     "db:init": "node --import tsx scripts/init.ts",
     "db:seed": "node --import tsx scripts/seed.ts",
@@ -19,7 +20,8 @@
     "demo": "node --import tsx scripts/demo.ts",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "build:preview": "node --import tsx scripts/preview.ts",
-    "verify": "npm run typecheck && npm test && npm run build"
+    "check:access": "node --import tsx scripts/check-access.ts",
+    "verify": "npm run typecheck && npm test && npm run build && npm run check:access"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",

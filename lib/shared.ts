@@ -40,6 +40,7 @@ export const labels: Record<string, string> = {
   clients: 'Acquéreurs',
   payments: 'Paiements',
   users: 'Comptes',
+  access_devices: 'Appareils',
   projects: 'Projets',
   encumbrances: 'Hypothèques',
   notaries: 'Notaires',

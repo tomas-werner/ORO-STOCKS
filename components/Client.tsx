@@ -3,47 +3,158 @@ import { useEffect, useState } from 'react'
 import { signIn, signOut } from 'next-auth/react'
 import Workspace from './Workspace'
 import { Logo } from './context'
-import { LockKeyhole } from 'lucide-react'
-export default function Client({
-  demo,
-  configured,
-  persistent,
-}: {
-  demo: boolean
-  configured: boolean
-  persistent: boolean
-}) {
-  const [denied, setDenied] = useState(false),
-    [logged, setLogged] = useState(false)
+import { LockKeyhole, ArrowRight, Copy } from 'lucide-react'
+import type { Mode } from '../lib/server/mode'
+
+export default function Client({ mode }: { mode: Mode }) {
+  const [email, setEmail] = useState(''),
+    [error, setError] = useState(''),
+    [code, setCode] = useState(''),
+    [busy, setBusy] = useState(false),
+    [logged, setLogged] = useState(false),
+    [copied, setCopied] = useState(false)
   useEffect(() => {
-    setDenied(new URLSearchParams(location.search).has('error'))
-    if (configured)
+    if (new URLSearchParams(location.search).has('error'))
+      setError('Accès refusé. Contactez votre administrateur.')
+    if (mode !== 'off' && mode !== 'demo')
       fetch('/api/auth/session', { cache: 'no-store' })
         .then((r) => r.json())
         .then((s) => setLogged(!!s?.user))
-        .catch(() => setDenied(true))
-  }, [configured])
-  if (demo || logged)
-    return <Workspace persistent={persistent} demo={demo} logout={() => signOut({ callbackUrl: '/' })} />
+        .catch(() => setError('Session indisponible. Réessayez.'))
+  }, [mode])
+  async function connect(pairOnly = false) {
+    if (busy) return
+    setError('')
+    setBusy(true)
+    setCopied(false)
+    try {
+      if (!pairOnly) {
+        const response = await signIn('oro', { redirect: false, email, callbackUrl: '/' })
+        if (response?.ok && !response.error) {
+          setLogged(true)
+          return
+        }
+        if (mode === 'local') {
+          setError('Adresse inconnue ou inactive. Vérifiez le compte local.')
+          return
+        }
+      }
+      const result = await fetch('/api/access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ORO STOCKS' },
+        body: JSON.stringify({ email }),
+      })
+      if (!result.ok) throw Error()
+      setCode((await result.json()).code)
+      if (code && !pairOnly)
+        setError('Accès non confirmé. Vérifiez votre adresse et la validation de ce navigateur.')
+    } catch {
+      setError('Connexion impossible. Vérifiez votre adresse et réessayez.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (mode === 'demo' || logged)
+    return (
+      <Workspace
+        persistent={mode === 'local'}
+        demo={mode === 'demo'}
+        logout={() => signOut({ callbackUrl: '/' })}
+      />
+    )
   return (
     <main className="login">
       <div className="panel">
         <Logo />
-        <h1>Espace de gestion</h1>
-        <p>Accédez au stock immobilier et au suivi notarial de votre société.</p>
-        {denied && (
-          <p role="alert" className="error">
-            Connexion refusée. Vérifiez que le compte Gmail est actif et autorisé.
-          </p>
+        <h1>Connexion</h1>
+        {mode === 'local' ? (
+          <p>Recette locale · Données fictives conservées sur ce poste.</p>
+        ) : (
+          <p>Accédez au stock et aux dossiers de votre société.</p>
         )}
-        {configured ? (
+        {mode === 'google' ? (
           <button className="btn primary w-full" onClick={() => signIn('google', { callbackUrl: '/' })}>
             Se connecter avec Google
           </button>
-        ) : (
+        ) : mode === 'off' ? (
           <p className="notice">
-            Connexion à configurer. Consultez le guide de démarrage ou lancez <b>npm run demo</b> pour la
-            visite locale.
+            Accès à configurer sur le serveur. Pour la recette locale, lancez <b>npm run local</b>.
+          </p>
+        ) : (
+          <form
+            className="accessForm"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void connect()
+            }}
+          >
+            <label>
+              Adresse e-mail
+              <input
+                required
+                type="email"
+                placeholder="prenom@entreprise.ma"
+                maxLength={254}
+                name="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  setCode('')
+                  setError('')
+                }}
+                disabled={busy}
+              />
+            </label>
+            {code && (
+              <section aria-live="polite" className="pairBox">
+                <strong>Autoriser ce navigateur</strong>
+                <p>
+                  Transmettez ce code à votre administrateur par votre canal habituel. Il expire dans 10
+                  minutes.
+                </p>
+                <code>{code}</code>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(code)
+                      setCopied(true)
+                    } catch {
+                      setError('Sélectionnez le code pour le copier.')
+                    }
+                  }}
+                >
+                  <Copy />
+                  {copied ? 'Code copié' : 'Copier le code'}
+                </button>
+              </section>
+            )}
+            <button className="btn primary w-full" disabled={busy}>
+              {busy ? 'Vérification…' : code ? 'Continuer après validation' : 'Se connecter'}{' '}
+              <ArrowRight />
+            </button>
+            {mode === 'device' && (
+              <button
+                type="button"
+                className="accessLink"
+                disabled={busy || !email.trim()}
+                onClick={() => void connect(true)}
+              >
+                {code ? 'Actualiser le code' : 'Obtenir un code pour une autre société'}
+              </button>
+            )}
+            {mode === 'local' && (
+              <small>
+                Premier essai · <b>orostocks.demo.admin@gmail.com</b>
+              </small>
+            )}
+          </form>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
           </p>
         )}
         <small className="flex items-center gap-2">

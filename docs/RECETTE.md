@@ -1,15 +1,17 @@
-# Recette technique du 21 décembre 2026
+# Recette technique du 22 décembre 2026
 
-**Résultat local** — 30 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 36 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
 | Installation et compilation | `npm ci` sur copie propre, typage et compilation de production terminés |
-| Migrations | Trois migrations appliquées. Seconde exécution sans perte |
+| Migrations | Quatre migrations appliquées. Seconde exécution sans perte |
 | Mode local persistant | Un projet ajouté est retrouvé après arrêt et redémarrage, sans doublon du stock initial. Une pièce est relue et son empreinte vérifiée. |
 | Reprise locale | Restauration physique de la base temporaire à l’arrêt. Comparaison des données et contrôle SHA-256 des fichiers fictifs conservés séparément. La restauration distante reste à tester. |
 | Contrôles de migration | Refus de deux bases ou points de connexion Neon incompatibles et d’un rôle disposant de CREATEROLE. URLs Neon simulées. |
 | Concurrence | Huit ouvertures du même lot. Un seul dossier et un acquéreur conservés |
+| Appareils | Refus avant approbation, rejet d’un code périmé, contrôle de la société et de la liste privée, déconnexion, reconnexion, révocation, puis refus après désactivation et réactivation |
+| Application compilée | Essai HTTP avec deux navigateurs simulés et PostgreSQL temporaire, validation du premier appareil administrateur depuis le terminal |
 | Comptes | Gmail non vérifié, inconnu, désactivé ou lié à un autre identifiant refusé dans les tests simulés |
 | Cloisonnement | Compte multi-société, requêtes inter-sociétés et notifications testés |
 | Actes | Ordre, validation unique, réception, références d’expédition, clôture, résiliation et réouverture du lot |
@@ -28,7 +30,7 @@ Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune al
 ## Vérifications avant le premier dossier réel
 
 - [ ] Appliquer les migrations sur une base Neon de recette, vérifier les privilèges du rôle d’exécution et reproduire le test de concurrence et d’isolement sur deux sociétés.
-- [ ] Tester le consentement OAuth et le retour Google avec un compte réel autorisé, un compte exclu et une désactivation en cours de session.
+- [ ] Tester sur le site HTTPS cible un administrateur, un utilisateur autorisé, un navigateur inconnu, la désactivation en cours de session et la récupération après perte du dernier navigateur.
 - [ ] Charger un PDF sans données personnelles vers Cloudinary, vérifier le refus de lecture publique, la remise signée, l’intégrité et l’expiration du lien applicatif.
 - [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. Valider l’image Docker si elle est retenue pour le serveur.
 - [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.

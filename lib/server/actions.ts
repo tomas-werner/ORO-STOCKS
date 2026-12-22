@@ -1,3 +1,5 @@
+import { approve, revoke } from './devices'
+import { address } from './pairing'
 import { z } from 'zod'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
@@ -61,11 +63,15 @@ const command = z.discriminatedUnion('action', [
     phone: opt,
   }),
   z.object({
+    action: z.literal('approveDevice'),
+    id,
+    code: z.string().min(1).max(64),
+    label: z.string().trim().min(1).max(80),
+  }),
+  z.object({ action: z.literal('revokeDevice'), id }),
+  z.object({
     action: z.literal('user'),
-    email: z
-      .email()
-      .toLowerCase()
-      .refine((x) => x.endsWith('@gmail.com')),
+    email: address,
     name: txt,
     role: z.enum(roles),
     is_active: z.boolean(),
@@ -223,6 +229,10 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
       )
       return { id: entry.id }
     }
+    case 'approveDevice':
+      return approve(tx, actor, x.id, x.code, x.label)
+    case 'revokeDevice':
+      return revoke(tx, actor, x.id)
     case 'user': {
       allow(role)
       const { action, email, ...data } = x

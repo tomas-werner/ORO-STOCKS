@@ -1,5 +1,5 @@
 'use client'
-import { Pencil, Plus, Server } from 'lucide-react'
+import { Pencil, Plus, Server, MonitorCheck } from 'lucide-react'
 import { useApp } from './context'
 import { dateFR, label } from '../lib/shared'
 import { eventText } from './Home'
@@ -59,7 +59,92 @@ export default function Preferences() {
             </button>
           )}
         </div>
-        {tab === 'audit' ? (
+        {tab === 'user' ? (
+          <>
+            <p>
+              Liste privée des adresses autorisées. Seuls les administrateurs de cette société peuvent la
+              consulter et la modifier.
+            </p>
+            <div className="accessTable">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Utilisateur</th>
+                    <th>Rôle</th>
+                    <th>Accès</th>
+                    <th>Dernière connexion</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.team.map((u) => {
+                    const active = data.devices.filter((d) => d.user_id === u.id)
+                    return (
+                      <tr key={u.id}>
+                        <td>
+                          <strong>{u.name}</strong>
+                          <small>{u.email}</small>
+                          {active.map((d) => (
+                            <div key={d.id} className="accessDevice">
+                              <span>
+                                {d.label} · jusqu’au {dateFR(d.expires_at.slice(0, 10))}
+                              </span>
+                              {!preview && (
+                                <button
+                                  className="accessLink"
+                                  onClick={() => open('revokeDevice', undefined, d.id)}
+                                >
+                                  Révoquer
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </td>
+                        <td>{label(u.role)}</td>
+                        <td>
+                          <span className={'badge ' + (u.is_active ? 'received' : 'waiting')}>
+                            {u.is_active ? 'Actif' : 'Inactif'}
+                          </span>
+                        </td>
+                        <td>
+                          {u.last_login_at
+                            ? new Date(u.last_login_at).toLocaleString('fr-FR', {
+                                timeZone: 'Africa/Casablanca',
+                                dateStyle: 'short',
+                                timeStyle: 'short',
+                              })
+                            : 'Jamais'}
+                        </td>
+                        <td>
+                          {!preview && (
+                            <div className="flex items-center gap-2">
+                              <button
+                                className="iconbtn"
+                                aria-label={'Modifier ' + u.name}
+                                onClick={() => open('user', undefined, u.id)}
+                              >
+                                <Pencil />
+                              </button>
+                              {data.accessMode === 'device' && u.is_active && (
+                                <button
+                                  className="btn"
+                                  onClick={() => open('approveDevice', undefined, u.id)}
+                                >
+                                  <MonitorCheck />
+                                  Autoriser
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : tab === 'audit' ? (
           <>
             <p>{data.audit.length} derniers événements de la société, en lecture seule.</p>
             {data.audit.map((a) => (
@@ -86,27 +171,46 @@ export default function Preferences() {
               Les identifiants sont gérés dans les variables d’environnement du serveur. Aucun secret
               n’est affiché ici.
             </p>
-            {Object.entries(data.integrations || {}).map(([k, v]) => (
-              <div className="listline" key={k}>
-                <Server />
-                <strong>
+            <div className="listline">
+              <Server />
+              <strong>Connexion</strong>
+              <span className="badge received">
+                {
                   {
-                    { postgres: 'PostgreSQL / Neon', cloudinary: 'Cloudinary', google: 'Google OAuth' }[
-                      k
-                    ]
-                  }
-                </strong>
-                <span className={'badge ' + (preview ? '' : v ? 'received' : 'waiting')}>
-                  {preview
-                    ? 'Aperçu'
-                    : v
-                      ? k === 'postgres'
-                        ? 'Base connectée'
-                        : 'Variables présentes'
-                      : 'À configurer'}
-                </span>
-              </div>
-            ))}
+                    device: 'Appareil validé',
+                    local: 'Adresse locale',
+                    demo: 'Profils simulés',
+                    off: 'À configurer',
+                    google: 'Google OAuth',
+                  }[data.accessMode]
+                }
+              </span>
+            </div>
+            {Object.entries(data.integrations || {})
+              .filter(([k]) => k !== 'google' || data.accessMode === 'google')
+              .map(([k, v]) => (
+                <div className="listline" key={k}>
+                  <Server />
+                  <strong>
+                    {
+                      {
+                        postgres: 'PostgreSQL / Neon',
+                        cloudinary: 'Cloudinary',
+                        google: 'Google OAuth',
+                      }[k]
+                    }
+                  </strong>
+                  <span className={'badge ' + (preview ? '' : v ? 'received' : 'waiting')}>
+                    {preview
+                      ? 'Aperçu'
+                      : v
+                        ? k === 'postgres'
+                          ? 'Base connectée'
+                          : 'Variables présentes'
+                        : 'À configurer'}
+                  </span>
+                </div>
+              ))}
           </>
         ) : (
           <>
