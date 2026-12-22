@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import Papa from 'papaparse'
 import yauzl from 'yauzl'
 import { z } from 'zod'
@@ -32,12 +33,27 @@ async function sizeCheck(b: Buffer) {
     })
   })
 }
-export async function parseUnits(file: File, project: string) {
+// ExcelJS lit le namespace principal par défaut. Certains outils OOXML l’écrivent avec le préfixe x.
+async function workbookBytes(b: Buffer) {
+  const archive = await JSZip.loadAsync(b)
+  const ns = 'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+  const root = await archive.file('xl/workbook.xml')?.async('string')
+  if (!root?.includes('<x:workbook ') || !root.includes(ns)) return new Uint8Array(b).buffer
+  for (const name of Object.keys(archive.files)) {
+    if (!/^xl\/(workbook|styles|sharedStrings|worksheets\/sheet\d+)\.xml$/.test(name)) continue
+    const xml = await archive.file(name)!.async('string')
+    if (xml.includes(ns))
+      archive.file(name, xml.replace(ns, ns.replace(':x', '')).replace(/<(\/?)x:/g, '<$1'))
+  }
+  return archive.generateAsync({ type: 'arraybuffer' })
+}
+export async function parseUnits(file: File, project: string, strict = mode() === 'device') {
   check(
     file instanceof File && file.size > 0 && file.size <= 5000000,
     'Sélectionnez un fichier CSV ou XLSX de 5 Mo au maximum',
   )
   let rows: string[][] = []
+  const numericIds: { index: number; col: number }[] = []
   if (file.name.toLowerCase().endsWith('.csv')) {
     const result = Papa.parse<string[]>(await file.text(), {
       skipEmptyLines: 'greedy',
@@ -51,15 +67,37 @@ export async function parseUnits(file: File, project: string) {
     const b = Buffer.from(await file.arrayBuffer())
     await sizeCheck(b)
     const book = new ExcelJS.Workbook()
-    await book.xlsx.load(new Uint8Array(b).buffer).catch(() => {
-      throw new Fault('Classeur Excel illisible')
-    })
+    await workbookBytes(b)
+      .then((data) => book.xlsx.load(data))
+      .catch(() => {
+        throw new Fault('Classeur Excel illisible')
+      })
     const sheet = book.worksheets[0]
     check(sheet && sheet.rowCount <= 2001, 'Première feuille vide ou supérieure à 2 000 lots')
+    check(
+      sheet.state !== 'hidden' && sheet.state !== 'veryHidden',
+      'La première feuille doit être visible.',
+    )
     sheet.eachRow((row) => {
+      check(!row.hidden, 'Ligne masquée dans Excel. Retirez les filtres et les lignes exclues.')
+
       const line: string[] = []
       row.eachCell({ includeEmpty: true }, (cell, col) => {
-        check(col <= 50 && !cell.formula, 'Au maximum 50 colonnes et aucune formule')
+        check(
+          col <= 50 && !sheet.getColumn(col).hidden,
+          'Au maximum 50 colonnes visibles. Retirez les colonnes masquées.',
+        )
+        check(
+          !cell.formula &&
+            [ExcelJS.ValueType.Null, ExcelJS.ValueType.String, ExcelJS.ValueType.Number].includes(
+              cell.type,
+            ),
+          'Ligne ' +
+            row.number +
+            ' : saisissez des valeurs simples, sans date, fusion, lien ni formule.',
+        )
+        if (strict && cell.type === ExcelJS.ValueType.Number)
+          numericIds.push({ index: row.number, col: col - 1 })
         line.push(cell.text.trim())
       })
       if (line.some((s) => s)) rows.push(line)
@@ -91,7 +129,16 @@ export async function parseUnits(file: File, project: string) {
       ),
     'En-têtes du modèle : lot_code, tf_individuel, kind, area, base_price, availability, tf_mere',
   )
-  if (mode() === 'device') {
+  if (strict) {
+    for (const { index, col } of numericIds)
+      check(
+        !['lot_code', 'tf_individuel', 'tf_mere'].includes(keys[col]),
+        'Ligne ' +
+          index +
+          ' : enregistrez le lot et les titres au format texte pour préserver les zéros.',
+        422,
+      )
+
     check(
       ['tf_mere', 'tf_individuel', 'availability'].every((k) => keys.includes(k)),
       'Le fichier du site partagé doit préciser le TF mère, le TF individuel et la disponibilité.',
@@ -112,7 +159,18 @@ export async function parseUnits(file: File, project: string) {
         ['disponible', 'available'].includes(norm(values.availability || '')),
         'Ligne ' + (i + 2) + ' : disponibilité non confirmée. Aucun lot ajouté.',
       )
-    for (const k of ['area', 'base_price']) values[k] = values[k]?.replace(/\s/g, '')
+    for (const k of ['area', 'base_price']) {
+      const n = values[k] || ''
+      check(
+        /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(n),
+        'Ligne ' +
+          (i + 2) +
+          ' : ' +
+          (k === 'area' ? 'surface' : 'prix') +
+          ' incorrect. Deux décimales au maximum.',
+      )
+      values[k] = n.replace(/\s/g, '')
+    }
     const u = unitInput.safeParse({ ...values, project_id: project })
     check(
       u.success,

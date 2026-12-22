@@ -84,6 +84,7 @@ function Trend({ list, color, day }: { list: Row[]; color: string; day: string }
 }
 export function eventText(a: ReturnType<typeof useApp>['data']['audit'][number]) {
   const d = a.details
+  if (a.action === 'IMPORT') return 'Import · ' + String(d.label) + ' · ' + String(d.count) + ' lot(s)'
   const action =
     a.action === 'EXPORT'
       ? 'Export'

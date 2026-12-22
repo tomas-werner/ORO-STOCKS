@@ -1,4 +1,4 @@
-# ORO STOCKS 1.0.7 · Ouverture du site partagé
+# ORO STOCKS 1.0.8 · Ouverture du site partagé
 
 Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
 
@@ -25,7 +25,7 @@ Renseigner les valeurs privées dans `.env.runtime` avant la suite. Les contrôl
 - `NEXTAUTH_URL` contient l’origine HTTPS exacte du site, sans chemin ni barre finale. Remplacer le domaine fictif du modèle.
 - `AUTH_SECRET` contient une valeur aléatoire forte, par exemple la sortie de `openssl rand -base64 48`. Ne pas ajouter de variables supplémentaires dans ce fichier.
 - `DATABASE_URL` utilise le rôle applicatif sur le point de connexion Neon mutualisé, avec `sslmode=verify-full`. `REALTIME_URL` est facultative. Si elle est renseignée, utiliser la même base, la même branche et le même rôle, en connexion directe.
-- Indiquer le compte Cloudinary et les trois références du PDF témoin fictif. Le témoin doit rester accessible en mode raw/authenticated. Vérifier les références dans [le guide de contrôle](DEPLOIEMENT.md). L’empreinte attendue vient du fichier original.
+- Indiquer le compte Cloudinary et les trois références du PDF témoin fictif. Le témoin doit rester accessible en mode raw/authenticated. Les identifiants doivent permettre la lecture des métadonnées via l’API Admin. La version, le type, la taille et l’empreinte sont contrôlés avant le démarrage. Vérifier les références dans [le guide de contrôle](DEPLOIEMENT.md). L’empreinte attendue vient du fichier original.
 
 ```sh
 npm run check:production
@@ -55,7 +55,7 @@ Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la 
 
 - Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
 - Suivre le [guide de sauvegarde par société](SAUVEGARDE.md). Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
-- Utiliser le [modèle à sept colonnes](../public/modele-lots-valide.csv). Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
+- Suivre le [contrôle du référentiel](REFERENTIEL.md) avant l’import. Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
 - Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
 - Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
 

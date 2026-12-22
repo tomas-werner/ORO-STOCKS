@@ -322,9 +322,20 @@ try {
   const [readyCode, report] = await prepare(lines)
   assert.equal(readyCode, 200)
   assert.equal(report.total, '160 000,00')
+  assert.equal(report.mix.Parking, 2)
+  assert.match(report.sha256, /^[a-f0-9]{64}$/)
+  assert.equal((await prepare(lines + '\n', report.confirmation))[0], 409)
   assert.equal((await a.send('data'))[1].units.length, 1)
   assert.equal((await prepare(lines, report.confirmation))[0], 200)
   assert.equal((await a.send('data'))[1].units.length, 3)
+  const audit = (await a.send('data'))[1].audit
+  assert.ok(
+    audit.some(
+      (e: { action: string; details: { sha256?: string } }) =>
+        e.action === 'IMPORT' && e.details.sha256 === report.sha256,
+    ),
+  )
+  console.log('OK empreinte du fichier, répartition des lots et preuve dans le journal')
   console.log('OK import HTTPS, TF mère, disponibilité, contrôle sans écriture et confirmation')
   const [, csrf] = await b.send('auth/csrf')
   await b.send(

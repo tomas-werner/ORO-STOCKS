@@ -1,6 +1,6 @@
 # Recette technique du 22 décembre 2026
 
-**Résultat local** — 47 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 51 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
@@ -24,6 +24,9 @@
 | Accès au site | Contrôle d’un serveur HTTPS local avec certificat temporaire, origine de retour, méthode unique, cookie anti-CSRF, HSTS et refus de lecture anonyme. |
 | Reprise chiffrée | Restauration de 14 tables, 745 lignes et 53 PDF fictifs. Extraction hors ligne vérifiée sans identifiants de services. Refus des pièces absentes ou altérées, de la mauvaise clé et d’une autre société. |
 | Contrôle PostgreSQL | Démarrage refusé si le déclencheur des actes est désactivé, si l’accès aux lots est élargi ou si l’index anti-double vente omet les brouillons. |
+| Modèle de référence | Trois lots fictifs importés sur PostgreSQL temporaire, 146,82 m² et 1 450 000,00 DH. Zéros des titres préservés, SHA-256 journalisé et second import refusé. |
+| Contrôle du fichier | Rejet des identifiants Excel numériques, des lignes masquées, des dates et des formules. Un changement du fichier après le premier contrôle invalide la confirmation HTTPS. |
+| PDF distant simulé | Métadonnées, confirmation, lecture signée et journalisation. Rejet des écarts de type, version, taille et empreinte. Le test depuis le serveur réel reste à effectuer. |
 | Volume, essai complémentaire | Contrôle de 2 000 lots fictifs, confirmation, export XLSX et relecture de 1 900 001 000 DH. Le fichier de 2 001 lots est rejeté. |
 | Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
 | Production | Contrôles de séparation des secrets, adresses PostgreSQL, HTTPS, préparation isolée et refus du droit de suppression |

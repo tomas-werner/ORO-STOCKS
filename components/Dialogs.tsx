@@ -103,6 +103,8 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     count: number
     area: string
     total: string
+    sha256: string
+    mix: { Appartement: number; Commerce: number; Parking: number }
     confirmation: string
   }>()
   const [inspecting, setInspecting] = useState(false)
@@ -492,14 +494,19 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                   <small>La visibilité ne modifie aucune donnée.</small>
                 </>
               )}
-              {k === 'import' && (
-                <a
-                  href={data.accessMode === 'device' ? '/modele-lots-valide.csv' : '/modele-lots.csv'}
-                  className="link"
-                  download
-                >
-                  Télécharger le modèle CSV
-                </a>
+              {k === 'import' && !preview && (
+                <>
+                  <a className="link" href="/ORO_STOCKS_Referentiel.xlsx" download>
+                    Télécharger le modèle Excel
+                  </a>
+                  <a
+                    href={data.accessMode === 'device' ? '/modele-lots-valide.csv' : '/modele-lots.csv'}
+                    className="link"
+                    download
+                  >
+                    Télécharger le modèle CSV
+                  </a>
+                </>
               )}
               {['upload', 'import'].includes(k) && (
                 <label className="control">
@@ -533,6 +540,14 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                 <p>
                   {report.count} lot(s) · {report.area} m² · {report.total} DH
                 </p>
+                <p>
+                  Appartements · {report.mix.Appartement}　Commerces · {report.mix.Commerce}　Parkings ·{' '}
+                  {report.mix.Parking}
+                </p>
+                <details>
+                  <summary>Empreinte SHA-256 du fichier</summary>
+                  <code style={{ overflowWrap: 'anywhere' }}>{report.sha256}</code>
+                </details>
                 <p>Aucune écriture effectuée. Vérifiez le total et les titres avant de confirmer.</p>
                 <label>
                   <input type="checkbox" name="availableConfirmed" required /> Je confirme la

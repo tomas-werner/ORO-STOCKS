@@ -15,3 +15,12 @@ coverage/
 *.oro
 *.key
 backup.env
+
+# Grilles de stock privées. Seuls les modèles vides sont distribués.
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+!public/ORO_STOCKS_Referentiel.xlsx
+!public/modele-lots.csv
+!public/modele-lots-valide.csv

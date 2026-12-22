@@ -2,7 +2,11 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.7 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.8 est un MVP à installer et à valider sur vos comptes de recette.
+
+## Référentiel des lots
+
+Télécharger le [modèle Excel vierge](public/ORO_STOCKS_Referentiel.xlsx) et suivre le [guide de préparation et de contrôle hors ligne](docs/REFERENTIEL.md).
 
 ## Site partagé
 

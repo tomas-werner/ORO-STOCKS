@@ -1,7 +1,7 @@
 import { checkGuards } from './guards'
 import pg from 'pg'
 import { v2 as cloud } from 'cloudinary'
-import { remote, pdfHash } from '../lib/server/documents'
+import { readAuthenticated, pdfHash } from '../lib/server/documents'
 
 export async function checkDatabase(connectionString: string) {
   const client = new pg.Client({
@@ -47,7 +47,8 @@ export async function checkDocument(id: string, version: number, expected: strin
     !/^[a-f0-9]{64}$/.test(expected)
   )
     throw Error('Paramètres de recette incorrects')
-  if (pdfHash(await remote(id, version)) !== expected) throw Error('Empreinte différente')
+  if (pdfHash((await readAuthenticated(id, version)).bytes) !== expected)
+    throw Error('Empreinte différente')
   for (const type of ['authenticated', 'upload']) {
     const url = cloud.url(id, { version, type, resource_type: 'raw', sign_url: false, secure: true })
     const response = await fetch(url, {

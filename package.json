@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "check:services": "node --import tsx scripts/services.ts",
     "check:production": "node --import tsx scripts/production.ts --check",
+    "stock:check": "node --import tsx scripts/check-stock.ts",
     "check:site": "node --import tsx scripts/check-site.ts",
     "backup:create": "node --import tsx scripts/backup.ts create",
     "backup:verify": "node --import tsx scripts/backup.ts verify",
@@ -37,6 +38,7 @@
     "dotenv": "18.0.10",
     "drizzle-orm": "0.45.4",
     "exceljs": "4.4.0",
+    "jszip": "3.10.2",
     "lucide-react": "1.94.0",
     "next": "16.5.3",
     "next-auth": "4.24.15",

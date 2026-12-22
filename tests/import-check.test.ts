@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import ExcelJS from 'exceljs'
 import { inspectStock } from '../lib/server/stock-check'
 import { demoAccount } from '../lib/server/db'
@@ -57,10 +59,16 @@ test('Import HTTP avec vérification et confirmation signée', async (t) => {
   const response = await submit(row)
   assert.equal(response.status, 200)
   const report = await response.json()
+  const sha = createHash('sha256')
+    .update(new Uint8Array(await csv(row).arrayBuffer()))
+    .digest('hex')
+  assert.equal(report.sha256, sha)
+  assert.deepEqual(report.mix, { Appartement: 1, Commerce: 0, Parking: 0 })
   assert.equal(report.total, '600 000,55')
   assert.equal(report.area, '85,24')
   assert.equal((await data()).units.length, 0)
   await t.test('Refus du changement de projet, de prix ou de l’absence de confirmation', async () => {
+    assert.equal((await submit(row + '\n', report.confirmation)).status, 409)
     assert.equal((await submit(row, report.confirmation, q)).status, 409)
     assert.equal((await submit(row.replace('600000', '700000'), report.confirmation)).status, 409)
     assert.equal((await submit(row, report.confirmation, p, false)).status, 422)
@@ -79,6 +87,11 @@ test('Import HTTP avec vérification et confirmation signée', async (t) => {
     ])
     assert.deepEqual(results.map((x) => x.status).sort(), [200, 409])
     assert.equal((await data()).units.length, 1)
+    const imports = (await data()).audit.filter((a) => a.action === 'IMPORT')
+    assert.equal(imports.length, 1)
+    assert.equal(imports[0].details.sha256, sha)
+    assert.equal(imports[0].details.total, report.total)
+    assert.equal(imports[0].record_id, p)
     assert.equal((await submit(row, undefined, q)).status, 409)
   })
 })
@@ -143,7 +156,7 @@ test('Classeur Excel : le TF mère de chaque ligne doit correspondre au projet, 
   const valid = await parse('012 / 03')
   const wrong = await parse('12/03')
   const inspect = (rows: typeof valid, confirmation: string | null = null) =>
-    scoped(who, (tx, user) => inspectStock(tx, user, rows, confirmation))
+    scoped(who, (tx, user) => inspectStock(tx, user, rows, confirmation, 'a'.repeat(64)))
   await assert.rejects(inspect(wrong), /Ligne 3/)
   const report = await inspect(valid)
   assert.ok('confirmation' in report)
@@ -153,4 +166,42 @@ test('Classeur Excel : le TF mère de chaque ligne doit correspondre au projet, 
   assert.equal((await scoped(who, snapshot)).units.length, 0)
   await inspect(valid, report.confirmation)
   assert.equal((await scoped(who, snapshot)).units.length, 2)
+})
+
+test('Le modèle fourni est vide et la feuille de guide ne peut pas créer un lot', async () => {
+  const template = await readFile('public/ORO_STOCKS_Referentiel.xlsx')
+  await assert.rejects(
+    parseUnits(new File([new Uint8Array(template)], 'reference.xlsx'), randomUUID(), true),
+    /Entre 1 et 2 000 lots/,
+  )
+})
+test('Excel partagé refuse les lignes masquées, formules, dates et titres numériques', async () => {
+  const book = new ExcelJS.Workbook()
+  const sheet = book.addWorksheet('Lots disponibles')
+  sheet.addRows([
+    ['Lot', 'TF individuel', 'Type', 'Surface (m²)', 'Prix de base', 'Disponibilité', 'TF mère'],
+    ['A-001', '001245/03', 'Appartement', 78.5, 750000, 'Disponible', '000810/03'],
+  ])
+  const run = async () =>
+    parseUnits(
+      new File([new Uint8Array(await book.xlsx.writeBuffer())], 'stock.xlsx'),
+      randomUUID(),
+      true,
+    )
+  assert.equal((await run())[0].tf_individuel, '001245/03')
+  sheet.getRow(2).hidden = true
+  await assert.rejects(run(), /masquée/)
+  sheet.getRow(2).hidden = false
+  sheet.getCell('B2').value = 1245
+  await assert.rejects(run(), /format texte/)
+  sheet.getCell('B2').value = new Date()
+  await assert.rejects(run(), /sans date/)
+  sheet.getCell('B2').value = '001245/03'
+  sheet.getCell('E2').value = { formula: '1+1', result: 2 }
+  await assert.rejects(run(), /formule/)
+})
+test('Montant avec espaces de milliers accepté, groupes incorrects refusés', async () => {
+  const valid = await parseUnits(csv(row.replace('600000', '600 000')), randomUUID())
+  assert.equal(valid[0].base_price, '600000.55')
+  await assert.rejects(parseUnits(csv(row.replace('600000', '6 00 000')), randomUUID()), /prix/)
 })

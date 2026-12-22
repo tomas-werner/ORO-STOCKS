@@ -157,6 +157,17 @@ export default function Preferences() {
                   </small>
                 </summary>
                 <p>Identifiant · {a.record_id || a.id}</p>
+                {a.action === 'IMPORT' && (
+                  <>
+                    <p>
+                      {String(a.details.area)} m² · {String(a.details.total)} DH
+                    </p>
+                    <p>
+                      SHA-256 ·{' '}
+                      <code style={{ overflowWrap: 'anywhere' }}>{String(a.details.sha256)}</code>
+                    </p>
+                  </>
+                )}
                 <p>
                   {Array.isArray(a.details.fields)
                     ? 'Champs concernés · ' + a.details.fields.join(', ')

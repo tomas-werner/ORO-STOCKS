@@ -117,6 +117,33 @@ export async function remote(public_id: string, version: number) {
   }
   return Buffer.concat(chunks)
 }
+export async function readAuthenticated(id: string, expectedVersion?: number) {
+  config()
+  const meta = await cloud.api
+    .resource(id, { resource_type: 'raw', type: 'authenticated', timeout: 15000 })
+    .catch(() => {
+      throw new Fault('Document Cloudinary introuvable', 502)
+    })
+  const version = Number(meta.version)
+  check(
+    meta.public_id === id &&
+      meta.resource_type === 'raw' &&
+      meta.type === 'authenticated' &&
+      Number.isSafeInteger(meta.bytes) &&
+      meta.bytes > 10 &&
+      meta.bytes <= limit &&
+      typeof meta.asset_id === 'string' &&
+      meta.asset_id.length > 0 &&
+      Number.isSafeInteger(version) &&
+      version > 0 &&
+      (expectedVersion === undefined || version === expectedVersion),
+    'Métadonnées Cloudinary invalides',
+    502,
+  )
+  const bytes = await remote(id, version)
+  check(bytes.length === meta.bytes, 'Taille du PDF différente de celle déclarée', 502)
+  return { version, asset_id: meta.asset_id as string, bytes }
+}
 export async function confirm(who: Principal, input: unknown, file?: File) {
   const x = uploadSchema
     .extend({ public_id: z.string().max(250), until: z.int(), token: z.string() })
@@ -138,23 +165,10 @@ export async function confirm(who: Principal, input: unknown, file?: File) {
     version = 1
     asset_id = randomUUID()
   } else {
-    config()
-    const meta = await cloud.api
-      .resource(x.public_id, { resource_type: 'raw', type: 'authenticated', timeout: 15000 })
-      .catch(() => {
-        throw new Fault('Document Cloudinary introuvable', 502)
-      })
-    check(
-      meta.public_id === x.public_id &&
-        meta.resource_type === 'raw' &&
-        meta.type === 'authenticated' &&
-        meta.bytes <= limit &&
-        meta.asset_id,
-      'Métadonnées Cloudinary invalides',
-    )
-    version = Number(meta.version)
-    asset_id = meta.asset_id
-    bytes = await remote(x.public_id, version)
+    const doc = await readAuthenticated(x.public_id)
+    asset_id = doc.asset_id
+    version = doc.version
+    bytes = doc.bytes
   }
   check(pdfHash(bytes) === x.hash, 'Empreinte différente du fichier initial', 422)
   if (localDemo())
@@ -211,16 +225,14 @@ export async function deliver(p: Principal, id: string, params: URLSearchParams)
   check(pdfHash(bytes) === a.sha256_hash, 'Échec du contrôle SHA-256', 409)
   await scoped(who, async (tx, user) => {
     allow(user.role, 'JURIDIQUE', 'DAF')
-    await tx
-      .insert(logs)
-      .values({
-        tenant_id: user.tenant_id,
-        actor_id: user.id,
-        entity: 'notary_acts',
-        action: 'PDF',
-        record_id: id,
-        details: { mode },
-      })
+    await tx.insert(logs).values({
+      tenant_id: user.tenant_id,
+      actor_id: user.id,
+      entity: 'notary_acts',
+      action: 'PDF',
+      record_id: id,
+      details: { mode },
+    })
   })
   return new Response(new Uint8Array(bytes), {
     headers: {
