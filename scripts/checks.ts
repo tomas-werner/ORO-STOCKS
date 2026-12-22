@@ -1,3 +1,4 @@
+import { checkGuards } from './guards'
 import pg from 'pg'
 import { v2 as cloud } from 'cloudinary'
 import { remote, pdfHash } from '../lib/server/documents'
@@ -30,8 +31,9 @@ export async function checkDatabase(connectionString: string) {
       FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'
         AND relname IN ('tenants','users','projects','units','clients','notaries','deals',
         'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','audit_logs')`)
-    await client.query('ROLLBACK')
     if (result.rows[0]?.ok !== true) throw Error('Rôle ou schéma incorrect')
+    await checkGuards(client)
+    await client.query('ROLLBACK')
   } finally {
     await client.end()
   }

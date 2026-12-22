@@ -10,3 +10,8 @@ node_modules/
 coverage/
 *.zip
 .DS_Store
+
+# Copies privées et configuration de sauvegarde
+*.oro
+*.key
+backup.env

@@ -73,3 +73,23 @@ test('Refus si le rôle applicatif peut consulter la préparation ou effacer des
   )
   await assert.rejects(checkDatabase(url), /Rôle/)
 })
+
+test('Refus du démarrage si les protections du métier sont désactivées ou élargies', async (t) => {
+  const db = await temporaryDatabase()
+  t.after(db.stop)
+  const check = () => checkDatabase(process.env.DATABASE_URL!)
+  const change = (query: string) => withOwner((c) => c.query(query))
+  await check()
+  await change('alter table notary_acts disable trigger trg_notary_act_validated')
+  await assert.rejects(check(), /Déclencheur/)
+  await change(
+    'alter table notary_acts enable trigger trg_notary_act_validated; create policy test on units for select using (true)',
+  )
+  await assert.rejects(check(), /Politiques/)
+  await change('drop policy test on units;alter policy isolation on units using(true)')
+  await assert.rejects(check(), /Cloisonnement/)
+  await change(
+    "alter policy isolation on units using (tenant_id=ps_tenant());drop index uq_one_active_deal_per_unit;create unique index uq_one_active_deal_per_unit on deals (tenant_id,unit_id) where status='ACTIVE'",
+  )
+  await assert.rejects(check(), /Index/)
+})

@@ -1,0 +1,108 @@
+import type pg from 'pg'
+
+// Ordre des dépendances de restauration. Le schéma de préparation reste hors application.
+export const tables = [
+  'tenants',
+  'users',
+  'access_devices',
+  'projects',
+  'units',
+  'clients',
+  'notaries',
+  'deals',
+  'notary_acts',
+  'payments',
+  'encumbrances',
+  'custom_field_definitions',
+  'saved_views',
+  'audit_logs',
+] as const
+export type Table = (typeof tables)[number]
+export async function checkGuards(c: pg.Client) {
+  const policies = await c.query(
+    `select tablename,policyname,qual,with_check,permissive,cmd from pg_policies
+where schemaname='public' and tablename=any($1) and roles='{public}'`,
+    [tables],
+  )
+  const total = await c.query(
+    `select count(*)::int as n from pg_policies where schemaname='public' and tablename=any($1)`,
+    [tables],
+  )
+  if (total.rows[0].n !== tables.length + 2 || policies.rowCount !== total.rows[0].n)
+    throw Error('Politiques inattendues')
+  function policy(table: Table, name: string, expression: string, mode = 'PERMISSIVE', command = 'ALL') {
+    if (
+      !policies.rows.some(
+        (p) =>
+          p.tablename === table &&
+          p.policyname === name &&
+          p.qual === expression &&
+          p.with_check === (command === 'SELECT' ? null : expression) &&
+          p.permissive === mode &&
+          p.cmd === command,
+      )
+    )
+      throw Error('Cloisonnement incorrect')
+  }
+  for (const t of tables)
+    if (t === 'tenants') policy(t, 'tenant_context', '(id = ps_tenant())')
+    else policy(t, 'isolation', '(tenant_id = ps_tenant())')
+  policy(
+    'users',
+    'login_lookup',
+    "((email = current_setting('app.email'::text, true)) AND is_active)",
+    'PERMISSIVE',
+    'SELECT',
+  )
+  policy('saved_views', 'my_views', '(user_id = ps_actor())', 'RESTRICTIVE')
+
+  const active =
+    await c.query(`select c.relname,t.tgname,p.proname from pg_trigger t join pg_class c on c.oid=t.tgrelid
+ join pg_proc p on p.oid=t.tgfoid where c.relnamespace='public'::regnamespace and p.pronamespace=c.relnamespace
+ and not t.tgisinternal and t.tgenabled in ('O','A')`)
+  const needed = [
+    ['audit_logs', 'no_rewrite', 'ps_block'],
+    ['audit_logs', 'notify_after_change', 'ps_after_change'],
+    ['deals', 'deal_guard', 'ps_deal_guard'],
+    ['units', 'unit_guard', 'ps_unit_guard'],
+    ['notary_acts', 'check_stage', 'ps_check_act'],
+    ['notary_acts', 'trg_notary_act_validated', 'ps_apply_act'],
+    ['encumbrances', 'mortgage_sync', 'ps_mortgage'],
+    ['payments', 'check_payment', 'ps_cash'],
+    ['users', 'disable_access', 'ps_remove_devices'],
+    ...tables
+      .filter((t) => t !== 'tenants' && t !== 'audit_logs')
+      .map((t) => [t, 'audit_change', 'ps_log']),
+  ]
+  for (const [table, name, fn] of needed)
+    if (!active.rows.some((r) => r.relname === table && r.tgname === name && r.proname === fn))
+      throw Error('Déclencheur absent ou inactif')
+  const indexes =
+    await c.query(`select indexrelid::regclass::text as name,pg_get_indexdef(indexrelid) as def
+from pg_index where indisvalid and indisunique and indisready and indpred is not null`)
+  for (const [name, def] of [
+    [
+      'uq_one_active_deal_per_unit',
+      "deals USING btree (tenant_id, unit_id) WHERE (status = ANY (ARRAY['DRAFT'::text, 'ACTIVE'::text]))",
+    ],
+    [
+      'uq_pending_act',
+      'notary_acts USING btree (tenant_id, deal_id) WHERE ((validated_at IS NULL) AND (superseded_at IS NULL))',
+    ],
+    [
+      'uq_validated_stage',
+      'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE (validated_at IS NOT NULL)',
+    ],
+    ['one_unreleased', 'encumbrances USING btree (tenant_id, unit_id) WHERE (released_at IS NULL)'],
+    [
+      'uq_live_device',
+      'access_devices USING btree (tenant_id, user_id, fingerprint) WHERE (revoked_at IS NULL)',
+    ],
+  ])
+    if (
+      !indexes.rows.some(
+        (r) => r.name === name && r.def === 'CREATE UNIQUE INDEX ' + name + ' ON public.' + def,
+      )
+    )
+      throw Error('Index métier non conforme')
+}

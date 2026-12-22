@@ -2,11 +2,13 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.6 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.7 est un MVP à installer et à valider sur vos comptes de recette.
 
 ## Site partagé
 
 Suivre le [guide de production Linux](docs/PRODUCTION.md). La commande `npm run check:production` vérifie la configuration privée, les droits PostgreSQL et la lecture du témoin Cloudinary. La commande `npm run production` renouvelle ces vérifications avant de lancer le serveur derrière HTTPS. Une fois le site démarré, lancer `npm run check:site` pour contrôler son domaine depuis le serveur.
+
+Consulter le [guide de sauvegarde et de reprise](docs/SAUVEGARDE.md) pour créer une copie chiffrée par société, programmer le service Linux et tester la récupération hors ligne.
 
 ## Installation locale durable
 

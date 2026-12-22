@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,6 +14,9 @@
     "check:services": "node --import tsx scripts/services.ts",
     "check:production": "node --import tsx scripts/production.ts --check",
     "check:site": "node --import tsx scripts/check-site.ts",
+    "backup:create": "node --import tsx scripts/backup.ts create",
+    "backup:verify": "node --import tsx scripts/backup.ts verify",
+    "backup:recover": "node --import tsx scripts/backup.ts recover",
     "production": "node --import tsx scripts/production.ts",
     "access:approve": "node --import tsx scripts/approve-device.ts",
     "db:migrate": "node --import tsx scripts/migrate.ts",

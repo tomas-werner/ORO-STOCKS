@@ -1,4 +1,4 @@
-# ORO STOCKS 1.0.6 · Ouverture du site partagé
+# ORO STOCKS 1.0.7 · Ouverture du site partagé
 
 Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
 
@@ -32,7 +32,7 @@ npm run check:production
 npm run production
 ```
 
-Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
+Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Il compare aussi les 16 politiques de sécurité, les 21 déclencheurs attendus et les définitions de cinq index métier avec la version PostgreSQL 17 testée. En cas de changement de version ou de schéma, vérifier ces définitions avant la mise à jour. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
 
 ## 3. Mettre en place HTTPS et le redémarrage
 
@@ -54,7 +54,7 @@ Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la 
 ## 5. Décider de l’ouverture métier
 
 - Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
-- Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
+- Suivre le [guide de sauvegarde par société](SAUVEGARDE.md). Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
 - Utiliser le [modèle à sept colonnes](../public/modele-lots-valide.csv). Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
 - Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
 - Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.

@@ -1,0 +1,10 @@
+[Unit]
+Description=ORO STOCKS - sauvegarde quotidienne
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+Persistent=true
+Unit=oro-backup.service
+
+[Install]
+WantedBy=timers.target

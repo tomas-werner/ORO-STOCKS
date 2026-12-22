@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { checkDatabase, checkDocument } from './checks'
 
-function neon(raw: string, pooled: boolean) {
+export function neon(raw: string, pooled: boolean) {
   const u = new URL(raw)
   if (
     !['postgresql:', 'postgres:'].includes(u.protocol) ||
