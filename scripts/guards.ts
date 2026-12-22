@@ -19,6 +19,13 @@ export const tables = [
   'reservation_options',
   'waitlist_entries',
   'prepared_notifications',
+  'vefa_profiles',
+  'vefa_profile_lines',
+  'project_compliance',
+  'construction_milestones',
+  'deal_installments',
+  'fund_calls',
+  'prenotations',
   'audit_logs',
 ] as const
 // Tables ajoutées au lot 2 : absentes des sauvegardes antérieures, qui restent
@@ -28,6 +35,17 @@ export const lot2Tables = [
   'reservation_options',
   'waitlist_entries',
   'prepared_notifications',
+] as const
+// Tables ajoutées au lot 3 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot3Tables = [
+  'vefa_profiles',
+  'vefa_profile_lines',
+  'project_compliance',
+  'construction_milestones',
+  'deal_installments',
+  'fund_calls',
+  'prenotations',
 ] as const
 export type Table = (typeof tables)[number]
 export async function checkGuards(c: pg.Client) {
@@ -85,6 +103,11 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     ['reservation_options', 'option_guard', 'ps_option_guard'],
     ['waitlist_entries', 'waitlist_guard', 'ps_waitlist_guard'],
     ['prepared_notifications', 'notification_guard', 'ps_notification_guard'],
+    ['vefa_profiles', 'vefa_profile_guard', 'ps_vefa_profile_guard'],
+    ['vefa_profile_lines', 'vefa_line_guard', 'ps_vefa_line_guard'],
+    ['construction_milestones', 'milestone_guard', 'ps_milestone_guard'],
+    ['deal_installments', 'installment_guard', 'ps_installment_guard'],
+    ['fund_calls', 'fund_call_guard', 'ps_fund_call_guard'],
     ...tables
       .filter((t) => t !== 'tenants' && t !== 'audit_logs')
       .map((t) => [t, 'audit_change', 'ps_log']),
@@ -124,6 +147,26 @@ from pg_index where indisvalid and indisunique and indisready and indpred is not
     [
       'uq_prepared_notification_dedupe',
       "prepared_notifications USING btree (tenant_id, dedupe_key) WHERE (status = 'PREPARED'::text)",
+    ],
+    [
+      'uq_one_active_vefa_profile_per_project',
+      "vefa_profiles USING btree (tenant_id, project_id) WHERE ((status = 'ACTIVE'::text) AND (project_id IS NOT NULL))",
+    ],
+    [
+      'uq_one_active_vefa_profile_per_tenant',
+      "vefa_profiles USING btree (tenant_id) WHERE ((status = 'ACTIVE'::text) AND (project_id IS NULL))",
+    ],
+    [
+      'uq_active_vefa_line_key',
+      'vefa_profile_lines USING btree (tenant_id, profile_id, milestone_key) WHERE is_active',
+    ],
+    [
+      'uq_live_milestone_key',
+      "construction_milestones USING btree (tenant_id, project_id, milestone_key) WHERE (status <> 'CANCELLED'::text)",
+    ],
+    [
+      'uq_one_issued_call_per_installment',
+      "fund_calls USING btree (tenant_id, installment_id) WHERE (status = 'ISSUED'::text)",
     ],
     [
       'uq_live_device',

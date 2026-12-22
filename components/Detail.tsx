@@ -13,6 +13,7 @@ import {
 import { useApp } from './context'
 import { can, dateFR, label, money, fmt } from '../lib/shared'
 import { stat, type Row, type Act } from '../lib/model'
+import { VEFA_NOTICE } from '../lib/vefa'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -132,6 +133,146 @@ function SalesSection({ row: r }: { row: Row }) {
     </section>
   )
 }
+
+function ComplianceSection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const c = data.compliance.find((x) => x.project_id === r.p.id)
+  const alerts = data.vefaAlerts.filter((a) => a.project_id === r.p.id && !a.deal_id)
+  return (
+    <section>
+      <h3>Permis & garantie du programme</h3>
+      <Pair title="Permis de construire" value={c?.permit_number} />
+      <Pair
+        title="Expiration du permis"
+        value={c?.permit_expires_at ? dateFR(c.permit_expires_at) : null}
+      />
+      <Pair title="Garantie d’achèvement" value={c?.guarantee_reference || c?.guarantee_kind} />
+      <Pair title="Émetteur" value={c?.guarantee_issuer} />
+      <Pair
+        title="Expiration de la garantie"
+        value={c?.guarantee_expires_at ? dateFR(c.guarantee_expires_at) : null}
+      />
+      {alerts.map((a, i) => (
+        <p className="notice" key={i}>
+          {a.message}
+        </p>
+      ))}
+      {!preview && can(role, 'DAF', 'JURIDIQUE') && (
+        <button className="btn" onClick={() => open('projectCompliance', r, r.p.id)}>
+          <Pencil /> Permis & garantie
+        </button>
+      )}
+    </section>
+  )
+}
+function VefaSection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const d = r.d
+  if (!d || !can(role, 'DAF', 'COMPTABLE', 'JURIDIQUE')) return null
+  const lines = data.installments
+    .filter((i) => i.deal_id === d.id)
+    .sort((a, b) => a.sort_order - b.sort_order)
+  const calls = data.fundCalls.filter((c) => c.deal_id === d.id)
+  const paid = data.vefaPaid.find((v) => v.deal_id === d.id)
+  const pre = data.prenotations.find((v) => v.deal_id === d.id)
+  const alerts = data.vefaAlerts.filter((a) => a.deal_id === d.id)
+  const live = ['DRAFT', 'ACTIVE'].includes(d.status)
+  const preLabel =
+    pre?.status === 'REQUESTED'
+      ? 'Demandée'
+      : pre
+        ? label(pre.status)
+        : paid && paid.paid_pct >= paid.threshold_pct
+          ? 'À demander'
+          : 'Seuil non atteint'
+  return (
+    <section>
+      <h3>Échéancier VEFA & appels de fonds</h3>
+      <Pair
+        title="% payé"
+        value={
+          paid
+            ? paid.paid_pct.toLocaleString('fr-FR') +
+              ' % · seuil prénotation ' +
+              paid.threshold_pct.toLocaleString('fr-FR') +
+              ' %'
+            : null
+        }
+      />
+      <Pair title="Prénotation" value={preLabel + (pre?.reference ? ' · ' + pre.reference : '')} />
+      {alerts.map((a, i) => (
+        <p className="notice" key={i}>
+          {a.message}
+        </p>
+      ))}
+      {lines.map((line) => (
+        <div className="listline" key={line.id}>
+          <div>
+            <strong>
+              {line.sort_order}. {line.label} · {Number(line.percent).toLocaleString('fr-FR')} %
+            </strong>
+            <small>
+              {money(line.amount)} · imputé {money(line.paid_amount)} · reste{' '}
+              {money(line.remaining_amount)}
+              {line.due_at ? ' · échéance ' + dateFR(line.due_at) : ''}
+              {line.overdue ? ' · EN RETARD' : ''}
+            </small>
+          </div>
+          <span className={'badge ' + (line.overdue ? 'late' : '')}>{label(line.status)}</span>
+          {!preview &&
+            live &&
+            line.status === 'PLANNED' &&
+            Number(line.remaining_amount) > 0 &&
+            can(role, 'DAF', 'COMPTABLE') && (
+              <button className="btn" onClick={() => open('issueFundCall', r, line.id)}>
+                <Send /> Appeler
+              </button>
+            )}
+        </div>
+      ))}
+      {!lines.length && (
+        <p className="notice">
+          Aucun échéancier généré. Il faut un profil VEFA actif (programme ou société) dans Paramètres →
+          VEFA & jalons.
+        </p>
+      )}
+      {calls.map((call) => (
+        <div className="listline" key={call.id}>
+          <div>
+            <strong>
+              {call.reference} · {money(call.amount)}
+            </strong>
+            <small>
+              Émis le {dateFR(call.issued_at)} · échéance {dateFR(call.due_at)}
+              {call.cancel_reason ? ' · annulé : ' + call.cancel_reason : ''}
+            </small>
+          </div>
+          <span className="badge">{label(call.status)}</span>
+          {!preview && call.status === 'ISSUED' && can(role, 'DAF', 'COMPTABLE') && (
+            <button className="btn danger" onClick={() => open('cancelFundCall', r, call.id)}>
+              Annuler
+            </button>
+          )}
+        </div>
+      ))}
+      {!preview && live && (
+        <div className="actions">
+          {can(role, 'DAF', 'COMPTABLE', 'JURIDIQUE') && (
+            <button className="btn primary" onClick={() => open('generateSchedule', r)}>
+              {lines.length ? 'Régénérer l’échéancier' : 'Générer l’échéancier'}
+            </button>
+          )}
+          {can(role, 'DAF', 'JURIDIQUE') && (
+            <button className="btn" onClick={() => open('prenotation', r)}>
+              Prénotation
+            </button>
+          )}
+        </div>
+      )}
+      <small className="notice">{VEFA_NOTICE}</small>
+    </section>
+  )
+}
 export default function Detail({ row: r }: { row: Row }) {
   const { open, role, data, rows, preview, page } = useApp()
   const { d, a, u } = r,
@@ -216,6 +357,7 @@ export default function Detail({ row: r }: { row: Row }) {
             )}
           </div>
           <SalesSection row={r} />
+          <ComplianceSection row={r} />
           {extras('units', u)}
           {linked.length > 0 && (
             <section>
@@ -437,6 +579,8 @@ export default function Detail({ row: r }: { row: Row }) {
               )}
             </section>
           )}
+          <VefaSection row={r} />
+          <ComplianceSection row={r} />
           <SalesSection row={r} />
           {extras('deals', d)}
         </>

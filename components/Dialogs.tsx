@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { X, ArrowLeft } from 'lucide-react'
 import { type Dialog, useApp } from './context'
 import { can, kinds, roles, scopes, types, label, today, money } from '../lib/shared'
+import { VEFA_NOTICE } from '../lib/vefa'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
 type Choice = string | [string, string]
@@ -51,6 +52,16 @@ const titles: Record<string, string> = {
   prepareNotaryReminders: 'Préparer les relances notaire',
   prepareNotaryReminder: 'Préparer la relance',
   discardNotification: 'Abandonner la relance préparée',
+  vefaProfile: 'Profil VEFA paramétrable',
+  archiveVefaProfile: 'Archiver le profil VEFA',
+  projectCompliance: 'Permis de construire & garantie',
+  constructionMilestone: 'Jalon chantier',
+  reachMilestone: 'Constater le jalon atteint',
+  cancelMilestone: 'Annuler le jalon',
+  generateSchedule: 'Générer l’échéancier VEFA',
+  issueFundCall: 'Émettre l’appel de fonds',
+  cancelFundCall: 'Annuler l’appel de fonds',
+  prenotation: 'Prénotation',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -150,6 +161,13 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
   const opt = data.options.find((x) => x.id === id)
   const entry = data.waitlist.find((x) => x.id === id)
   const rules = data.settings
+  const vefaProfile = data.vefaProfiles.find((x) => x.id === id)
+  const compliance =
+    data.compliance.find((x) => x.project_id === id) ||
+    data.compliance.find((x) => x.project_id === r?.p.id)
+  const milestone = data.milestones.find((x) => x.id === id)
+  const installment = data.installments.find((x) => x.id === id)
+  const prenotation = data.prenotations.find((x) => x.deal_id === deal?.id)
   const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
   const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
   const cols = k === 'columns' ? columns(data, page as Grid) : []
@@ -467,6 +485,148 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       note =
         'La relance préparée restera au journal avec ce motif. Une nouvelle préparation redeviendra possible pour ce cycle.'
       break
+
+    case 'vefaProfile': {
+      select(
+        'project_id',
+        'Périmètre',
+        [['tenant', 'Société — tous programmes'], ...projects],
+        vefaProfile?.project_id || 'tenant',
+      )
+      add('name', 'Nom du profil', vefaProfile?.name)
+      number(
+        'prenotation_threshold_pct',
+        'Seuil de prénotation (% payé)',
+        vefaProfile?.prenotation_threshold_pct ?? 50,
+      )
+      number(
+        'permit_alert_days',
+        'Alerte permis avant expiration (jours)',
+        vefaProfile?.permit_alert_days ?? 30,
+      )
+      number(
+        'guarantee_alert_days',
+        'Alerte garantie avant expiration (jours)',
+        vefaProfile?.guarantee_alert_days ?? 30,
+      )
+      number(
+        'fund_call_due_days',
+        'Délai de paiement des appels de fonds (jours)',
+        vefaProfile?.fund_call_due_days ?? 15,
+      )
+      select('activate', 'Activer ce profil', status, vefaProfile?.status === 'DRAFT' ? 'no' : 'yes')
+      list.push({
+        key: 'lines',
+        title: 'Lignes — une par ligne : Libellé | % | signature/jalon/livraison/manuel',
+        type: 'textarea',
+        value: vefaProfile
+          ? data.vefaProfileLines
+              .filter((l) => l.profile_id === vefaProfile.id)
+              .map(
+                (l) =>
+                  l.label +
+                  ' | ' +
+                  Number(l.percent).toLocaleString('fr-FR') +
+                  ' | ' +
+                  (
+                    {
+                      SIGNING: 'signature',
+                      MILESTONE: 'jalon',
+                      DELIVERY: 'livraison',
+                      MANUAL: 'manuel',
+                    } as Record<string, string>
+                  )[l.trigger_type] +
+                  ' | ' +
+                  l.milestone_key,
+              )
+              .join('\n')
+          : '',
+      })
+      add('notes', 'Notes', vefaProfile?.notes, true)
+      note =
+        VEFA_NOTICE +
+        ' Les pourcentages doivent totaliser 100 %. Aucun pourcentage n’est pré-rempli : saisissez ceux de vos contrats, validés par votre notaire. Exemple de format : « Fondations achevées | 20 | jalon ». La clé de jalon (4e colonne, facultative) relie la ligne au jalon chantier du programme.'
+      break
+    }
+    case 'archiveVefaProfile':
+      add('reason', 'Motif de l’archivage')
+      note =
+        'Le profil archivé ne génère plus d’échéancier. Les échéanciers et appels déjà générés conservent leurs lignes et restent consultables.'
+      break
+    case 'projectCompliance':
+      select('project_id', 'Programme', projects, id || r?.p.id)
+      add('permit_number', 'N° de permis de construire', compliance?.permit_number, true)
+      add('permit_issued_at', 'Permis délivré le', compliance?.permit_issued_at, true, 'date')
+      add('permit_expires_at', 'Permis expire le', compliance?.permit_expires_at, true, 'date')
+      add('guarantee_kind', 'Type de garantie d’achèvement', compliance?.guarantee_kind, true)
+      add('guarantee_issuer', 'Émetteur (banque / assureur)', compliance?.guarantee_issuer, true)
+      add('guarantee_reference', 'Référence de la garantie', compliance?.guarantee_reference, true)
+      add('guarantee_amount', 'Montant garanti (DH)', compliance?.guarantee_amount, true, 'number')
+      add('guarantee_issued_at', 'Garantie émise le', compliance?.guarantee_issued_at, true, 'date')
+      add('guarantee_expires_at', 'Garantie expire le', compliance?.guarantee_expires_at, true, 'date')
+      add('notes', 'Notes', compliance?.notes, true)
+      note =
+        'Garde-fous en alerte uniquement : un permis ou une garantie manquant, expiré ou proche de l’expiration est signalé dans le cockpit et la fiche, sans bloquer la vente. ' +
+        VEFA_NOTICE
+      break
+    case 'constructionMilestone':
+      select('project_id', 'Programme', projects, milestone?.project_id || id)
+      add('label', 'Libellé du jalon', milestone?.label)
+      add('milestone_key', 'Clé de jalon (relie aux lignes VEFA)', milestone?.milestone_key, true)
+      number('sort_order', 'Ordre', milestone?.sort_order ?? 1)
+      add('planned_at', 'Date prévue', milestone?.planned_at, true, 'date')
+      note =
+        'La clé doit correspondre à celle des lignes du profil VEFA pour déclencher les appels de fonds quand le jalon est constaté atteint. Sans clé saisie, elle est déduite du libellé.'
+      break
+    case 'reachMilestone':
+      date('reached_at', 'Jalon atteint le', today(), false)
+      add('evidence_note', 'Note de constat (PV, attestation…)', '', true)
+      note =
+        'Le constat émet immédiatement les appels de fonds des échéances de ce jalon pour les dossiers en cours du programme (montant restant non couvert, délai paramétré du profil). Aucun envoi externe : les appels sont journalisés avec leur référence.'
+      break
+    case 'cancelMilestone':
+      add('reason', 'Motif de l’annulation')
+      note = 'Un jalon annulé ne déclenche aucun appel. Vous pourrez en recréer un avec la même clé.'
+      break
+    case 'generateSchedule':
+      note =
+        'L’échéancier est généré depuis le profil VEFA actif du programme, sinon de la société, sur le prix convenu du dossier. Régénération possible tant qu’aucun appel n’est émis ; ensuite, annulez d’abord l’appel. ' +
+        VEFA_NOTICE
+      break
+    case 'issueFundCall':
+      note =
+        'Appel de fonds « ' +
+        (installment?.label || '') +
+        ' » : ' +
+        money(installment?.remaining_amount || 0) +
+        ' restant non couvert par les paiements imputés. Référence générée, échéance selon le délai paramétré du profil. Journal interne uniquement, aucun envoi externe.'
+      break
+    case 'cancelFundCall':
+      add('reason', 'Motif de l’annulation')
+      note =
+        'L’échéance repasse en « prévu » et pourra être appelée à nouveau. L’appel annulé reste au journal.'
+      break
+    case 'prenotation':
+      select(
+        'status',
+        'État de la prénotation',
+        [
+          ['TO_REQUEST', 'À demander'],
+          ['REQUESTED', 'Demandée au notaire'],
+          ['REGISTERED', 'Inscrite'],
+          ['NOT_APPLICABLE', 'Sans objet'],
+        ],
+        prenotation?.status || 'TO_REQUEST',
+      )
+      add('threshold_pct', 'Seuil (% payé, vide = profil)', prenotation?.threshold_pct, true, 'number')
+      add('requested_at', 'Demandée le', prenotation?.requested_at, true, 'date')
+      add('registered_at', 'Inscrite le', prenotation?.registered_at, true, 'date')
+      add('reference', 'Référence (réquisition…)', prenotation?.reference, true)
+      add('note', 'Note', prenotation?.note, true)
+      note =
+        'Alerte dès que le pourcentage payé (paiements enregistrés / prix convenu) atteint le seuil paramétré du profil — 50 % par défaut, modifiable. ' +
+        VEFA_NOTICE
+      break
     case 'import':
       list.push(projectInput)
       note =
@@ -581,6 +741,55 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     )
       payload.id = id
     if (k === 'prepareNotaryReminder') payload.id = a!.id
+    if (k === 'vefaProfile') {
+      if (id) payload.id = id
+      payload.project_id = !v.project_id || v.project_id === 'tenant' ? null : v.project_id
+      payload.activate = v.activate === 'yes'
+      const triggers: Record<string, string> = {
+        signature: 'SIGNING',
+        jalon: 'MILESTONE',
+        livraison: 'DELIVERY',
+        manuel: 'MANUAL',
+      }
+      payload.lines = (v.lines || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [labelPart, pct, trigger, key] = line.split('|').map((x) => x.trim())
+          return {
+            label: labelPart,
+            percent: (pct || '').replace('%', '').trim(),
+            trigger_type: triggers[(trigger || 'jalon').toLowerCase()] || 'MILESTONE',
+            milestone_key: key || null,
+          }
+        })
+    }
+    if (
+      [
+        'archiveVefaProfile',
+        'reachMilestone',
+        'cancelMilestone',
+        'issueFundCall',
+        'cancelFundCall',
+      ].includes(k)
+    )
+      payload.id = id
+    if (k === 'constructionMilestone') {
+      if (milestone) payload.id = id
+      else delete payload.id
+    }
+    if (k === 'projectCompliance') delete payload.id
+    if (k === 'generateSchedule' || k === 'prenotation') payload.deal_id = deal!.id
+    if (k === 'prenotation' && !v.threshold_pct) delete payload.threshold_pct
+    for (const name of [
+      'prenotation_threshold_pct',
+      'guarantee_alert_days',
+      'permit_alert_days',
+      'fund_call_due_days',
+      'sort_order',
+    ])
+      if (v[name]) payload[name] = Number(v[name])
     if (k === 'waitlist' && !v.agreed_price) delete payload.agreed_price
     for (const name of [
       'option_days',

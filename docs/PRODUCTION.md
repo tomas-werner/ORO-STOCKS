@@ -32,7 +32,7 @@ npm run check:production
 npm run production
 ```
 
-Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Il compare aussi les 20 politiques de sécurité, les 28 déclencheurs attendus et les définitions de neuf index métier avec la version PostgreSQL 17 testée. En cas de changement de version ou de schéma, vérifier ces définitions avant la mise à jour. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
+Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Il compare aussi les 27 politiques de sécurité, les 40 déclencheurs attendus et les définitions de quatorze index métier avec la version PostgreSQL 17 testée. En cas de changement de version ou de schéma, vérifier ces définitions avant la mise à jour. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
 
 ## 3. Mettre en place HTTPS et le redémarrage
 

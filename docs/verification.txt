@@ -1,11 +1,13 @@
-ORO-STOCKS 1.2.0 — lot 2 vente, branche oro-stocks-production
+ORO-STOCKS 1.3.0 — lot 3 VEFA, branche oro-stocks-production
 Vérification locale du 22/12/2026 (PostgreSQL embarqué, utilisateur non privilégié)
 
 - typecheck : OK
-- tests : 64/64 OK, dont tests/reservations.test.ts 8/8 (migration 006
-  appliquée : options, expiration automatique, liste d'attente, proposition
-  au candidat suivant, conversion en dossier, relances notaire préparées
-  dédoublonnées et jamais envoyées, règles paramétrables, rôles)
+- tests : 75/75 OK, dont tests/vefa.test.ts 11/11 (migration 007 appliquée :
+  profils VEFA société/programme paramétrables total 100 %, échéancier au
+  centime et régénération avant appel, appels de fonds manuels et par jalon
+  chantier atteint avec références séquentielles, annulation tracée,
+  prénotation dès le seuil paramétré, alertes permis/garantie sans blocage,
+  rôles)
 - build Next.js : OK
 - check:access : OK (cinq rôles, import, révocation)
 - check:preview : OK (présentation autonome ; Chrome absent localement,

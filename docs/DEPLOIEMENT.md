@@ -36,7 +36,7 @@ Le chargement `npm run db:seed` est volontairement réservé à une base jetable
 
 Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Ce contrôle utilise le rôle applicatif.
 
-- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 18 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
+- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 25 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
 - Pour Cloudinary, renseigner les trois variables `CLOUDINARY_*` et les paramètres d’un PDF fictif déjà déposé en raw/authenticated. Utiliser pour `CHECK_PDF_ID` le public_id complet sous `immo/` avec son extension, pour `CHECK_PDF_VERSION` le numéro de version sans préfixe et pour `CHECK_PDF_SHA256` les 64 caractères hexadécimaux produits par `sha256sum temoin.pdf`. Le contrôle compare le PDF signé à cette empreinte et exige un refus HTTP 401, 403 ou 404 sur les deux URL sans signature.
 - Les contrôles sont indépendants. Une configuration incomplète ou un échec produit un code de sortie non nul. Aucun fichier n’est créé sur le compte. Retirer les trois variables `CHECK_PDF_*` du processus web. L’essai du parcours de dépôt et de l’expiration du lien applicatif reste à faire avec un utilisateur authentifié.
 

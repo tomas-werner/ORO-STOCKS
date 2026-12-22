@@ -17,10 +17,18 @@ import {
   reservationOptions,
   waitlistEntries,
   preparedNotifications,
+  vefaProfiles,
+  vefaProfileLines,
+  projectCompliance,
+  constructionMilestones,
+  dealInstallments,
+  fundCalls,
+  prenotations,
 } from '../../db/schema'
 import { sweepReservations } from './reservations'
 import type { Tx, Actor } from './db'
-import { can, today } from '../shared'
+import { asCents, can, today } from '../shared'
+import { allocatePaid, paidPercent, vefaAlerts } from '../vefa'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -115,6 +123,153 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
         .orderBy(desc(logs.created_at))
         .limit(admin ? 500 : 8)
     : []
+  // --- Lot 3 VEFA -----------------------------------------------------------
+  // Profils, conformité permis/garantie et jalons : visibles de tous les
+  // rôles (le commercial doit voir les alertes avant de vendre). Échéanciers,
+  // appels et prénotations : DAF, comptable, juridique.
+  const vefaFinance = can(role, 'DAF', 'COMPTABLE', 'JURIDIQUE')
+  const profileList = await tx
+    .select()
+    .from(vefaProfiles)
+    .where(eq(vefaProfiles.tenant_id, t))
+    .orderBy(asc(vefaProfiles.created_at))
+  const profileLines = await tx
+    .select()
+    .from(vefaProfileLines)
+    .where(and(eq(vefaProfileLines.tenant_id, t), eq(vefaProfileLines.is_active, true)))
+    .orderBy(asc(vefaProfileLines.sort_order))
+  const complianceList = await tx
+    .select()
+    .from(projectCompliance)
+    .where(eq(projectCompliance.tenant_id, t))
+  const milestoneList = await tx
+    .select()
+    .from(constructionMilestones)
+    .where(eq(constructionMilestones.tenant_id, t))
+    .orderBy(asc(constructionMilestones.sort_order), asc(constructionMilestones.created_at))
+  const allDeals = commercial ? [] : await tx.select().from(deals).where(eq(deals.tenant_id, t))
+  const allPayments = commercial
+    ? []
+    : await tx
+        .select({ deal_id: payments.deal_id, amount: payments.amount })
+        .from(payments)
+        .where(eq(payments.tenant_id, t))
+  const paidByDeal = new Map<string, number>()
+  for (const p of allPayments)
+    paidByDeal.set(p.deal_id, (paidByDeal.get(p.deal_id) || 0) + asCents(p.amount))
+  const unitById = new Map(source.map((u) => [u.id, u]))
+  const clientNames = new Map(
+    (commercial
+      ? []
+      : await tx
+          .select({ id: clients.id, name: clients.name })
+          .from(clients)
+          .where(eq(clients.tenant_id, t))
+    ).map((c) => [c.id, c.name]),
+  )
+  const installmentRows = vefaFinance
+    ? await tx
+        .select()
+        .from(dealInstallments)
+        .where(eq(dealInstallments.tenant_id, t))
+        .orderBy(
+          asc(dealInstallments.deal_id),
+          desc(dealInstallments.generation),
+          asc(dealInstallments.sort_order),
+        )
+        .limit(5000)
+    : []
+  // Génération courante par dossier, imputation FIFO des paiements.
+  const byDealInst = new Map<string, typeof installmentRows>()
+  for (const row of installmentRows) {
+    const list = byDealInst.get(row.deal_id) || []
+    list.push(row)
+    byDealInst.set(row.deal_id, list)
+  }
+  const installmentList = [...byDealInst.entries()].flatMap(([deal_id, rows]) => {
+    const live = rows.filter((r) => r.status !== 'CANCELLED')
+    const generation = live[0]?.generation
+    return allocatePaid(
+      live.filter((r) => r.generation === generation),
+      paidByDeal.get(deal_id) || 0,
+    ).map((r) => ({
+      ...r,
+      paid_amount: (r.paid_cents / 100).toFixed(2),
+      remaining_amount: (r.remaining_cents / 100).toFixed(2),
+      overdue: r.status === 'CALLED' && !!r.due_at && r.due_at < today() && r.remaining_cents > 0,
+    }))
+  })
+  const fundCallList = vefaFinance
+    ? await tx
+        .select()
+        .from(fundCalls)
+        .where(eq(fundCalls.tenant_id, t))
+        .orderBy(desc(fundCalls.issued_at), desc(fundCalls.created_at))
+        .limit(1000)
+    : []
+  const prenotationList = vefaFinance
+    ? await tx.select().from(prenotations).where(eq(prenotations.tenant_id, t))
+    : []
+  const activeProfiles = profileList.filter((p) => p.status === 'ACTIVE')
+  const rules: Record<
+    string,
+    {
+      prenotation_threshold_pct: number
+      guarantee_alert_days: number
+      permit_alert_days: number
+      hasProfile: boolean
+    }
+  > = {}
+  for (const project of projectList) {
+    const resolved =
+      activeProfiles.find((p) => p.project_id === project.id) ||
+      activeProfiles.find((p) => !p.project_id)
+    rules[project.id] = resolved
+      ? {
+          prenotation_threshold_pct: Number(resolved.prenotation_threshold_pct),
+          guarantee_alert_days: resolved.guarantee_alert_days,
+          permit_alert_days: resolved.permit_alert_days,
+          hasProfile: true,
+        }
+      : {
+          prenotation_threshold_pct: 50,
+          guarantee_alert_days: 30,
+          permit_alert_days: 30,
+          hasProfile: false,
+        }
+  }
+  const alerts = vefaAlerts({
+    day: today(),
+    projects: projectList,
+    compliance: complianceList,
+    rules,
+    deals: allDeals.map((d) => ({
+      id: d.id,
+      project_id: unitById.get(d.unit_id)?.project_id || '',
+      lot_code: unitById.get(d.unit_id)?.lot_code || '',
+      client: clientNames.get(d.client_id) || '',
+      status: d.status,
+      agreed_price: d.agreed_price,
+      paid_cents: paidByDeal.get(d.id) || 0,
+    })),
+    installments: installmentList,
+    milestones: milestoneList,
+    prenotations: prenotationList,
+  }).filter(
+    // Le commercial ne voit que les alertes programme (permis, garantie, profil).
+    (a) => !commercial || !a.deal_id,
+  )
+  const vefaPaid = vefaFinance
+    ? allDeals.map((d) => ({
+        deal_id: d.id,
+        paid_pct: paidPercent(paidByDeal.get(d.id) || 0, asCents(d.agreed_price)),
+        threshold_pct:
+          Number(prenotationList.find((p) => p.deal_id === d.id)?.threshold_pct) ||
+          rules[unitById.get(d.unit_id)?.project_id || '']?.prenotation_threshold_pct ||
+          50,
+      }))
+    : []
+
   return {
     user,
     orgs,
@@ -221,6 +376,15 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           .orderBy(desc(preparedNotifications.prepared_at))
           .limit(200)
       : [],
+    vefaProfiles: profileList,
+    vefaProfileLines: profileLines,
+    compliance: complianceList,
+    milestones: milestoneList,
+    installments: installmentList,
+    fundCalls: fundCallList,
+    prenotations: prenotationList,
+    vefaAlerts: alerts,
+    vefaPaid,
     accessMode: mode(),
     audit,
     integrations: admin

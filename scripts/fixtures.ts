@@ -20,7 +20,14 @@ import {
   reservationOptions,
   waitlistEntries,
   preparedNotifications,
+  vefaProfiles,
+  vefaProfileLines,
+  projectCompliance,
+  constructionMilestones,
+  dealInstallments,
 } from '../db/schema'
+import { scheduleAmounts } from '../lib/vefa'
+import { asCents } from '../lib/shared'
 import { defaultSettings } from '../lib/shared'
 export const demoEmail = 'orostocks.demo.admin@gmail.com'
 export function past(n: number) {
@@ -288,6 +295,93 @@ export async function seed(dir: string) {
         dedupe_key: 'seed:' + lateAct.id,
         prepared_by: admin.id,
       })
+    }
+
+    // Lot 3 VEFA (fictif) : profil société d'exemple, conformité et jalons du
+    // premier programme, échéanciers générés pour ses dossiers en cours.
+    // Pourcentages d'illustration uniquement, sans valeur légale.
+    const [vefaProfile] = await tx
+      .insert(vefaProfiles)
+      .values({
+        ...base,
+        name: 'Échéancier exemple (fictif)',
+        status: 'DRAFT',
+        notes:
+          'Exemple de démonstration : remplacez par vos pourcentages contractuels validés par votre notaire.',
+        created_by: admin.id,
+      })
+      .returning()
+    const vefaLines = [
+      ['Signature du compromis', 'signature', '10', 'SIGNING'],
+      ['Fondations achevées', 'fondations', '20', 'MILESTONE'],
+      ['Gros œuvre achevé', 'gros_oeuvre', '30', 'MILESTONE'],
+      ['Second œuvre achevé', 'second_oeuvre', '25', 'MILESTONE'],
+      ['Livraison', 'livraison', '15', 'DELIVERY'],
+    ] as const
+    for (const [i, [label, key, percent, trigger]] of vefaLines.entries())
+      await tx.insert(vefaProfileLines).values({
+        ...base,
+        profile_id: vefaProfile.id,
+        sort_order: i + 1,
+        milestone_key: key,
+        label,
+        percent,
+        trigger_type: trigger,
+      })
+    await tx
+      .update(vefaProfiles)
+      .set({ status: 'ACTIVE' })
+      .where(sql`${vefaProfiles.id} = ${vefaProfile.id}`)
+    await tx.insert(projectCompliance).values({
+      ...base,
+      project_id: ps[0].id,
+      permit_number: 'PC-2026-0000 (fictif)',
+      permit_issued_at: past(300),
+      permit_expires_at: past(-400),
+      guarantee_kind: 'Garantie d’achèvement (fictive)',
+      guarantee_issuer: 'Banque Atlas (fictive)',
+      guarantee_reference: 'GA-2026-0000 (fictive)',
+      guarantee_amount: '5000000',
+      guarantee_issued_at: past(280),
+      guarantee_expires_at: past(-20),
+      updated_by: admin.id,
+    })
+    for (const [i, [label, key]] of vefaLines.slice(1, 4).entries())
+      await tx.insert(constructionMilestones).values({
+        ...base,
+        project_id: ps[0].id,
+        milestone_key: key,
+        label,
+        sort_order: i + 1,
+        planned_at: past(-60 * (i + 1)),
+        created_by: admin.id,
+      })
+    const demoDeals = await tx
+      .select({ deal: deals, unit: units })
+      .from(deals)
+      .innerJoin(units, sql`${units.id} = ${deals.unit_id}`)
+      .where(
+        sql`${deals.tenant_id} = ${t} and ${units.project_id} = ${ps[0].id} and ${deals.status} in ('DRAFT','ACTIVE')`,
+      )
+      .limit(6)
+    for (const { deal } of demoDeals) {
+      const amounts = scheduleAmounts(
+        asCents(deal.agreed_price),
+        vefaLines.map(([, , percent]) => ({ percent })),
+      )
+      for (const [i, [label, key, percent, trigger]] of vefaLines.entries())
+        await tx.insert(dealInstallments).values({
+          ...base,
+          deal_id: deal.id,
+          profile_id: vefaProfile.id,
+          sort_order: i + 1,
+          milestone_key: key,
+          label,
+          trigger_type: trigger,
+          percent,
+          amount: (amounts[i] / 100).toFixed(2),
+          created_by: admin.id,
+        })
     }
     return admin
   })

@@ -21,6 +21,11 @@ import {
   reservationOptions,
   waitlistEntries,
   preparedNotifications,
+  vefaProfiles,
+  vefaProfileLines,
+  projectCompliance,
+  constructionMilestones,
+  prenotations,
 } from '../../db/schema'
 import {
   allow,
@@ -43,6 +48,15 @@ import {
   sweepReservations,
   unitFree,
 } from './reservations'
+import {
+  cancelFundCall,
+  generateSchedule,
+  issueCallsForMilestone,
+  issueFundCall,
+  lockVefa,
+  prenotationState,
+} from './vefa'
+import { slugKey } from '../vefa'
 import type { Tx, Actor } from './db'
 const id = z.uuid(),
   txt = z.string().trim().min(1).max(140),
@@ -57,6 +71,11 @@ const optionalDate = z
   .union([date, z.literal('')])
   .nullish()
   .transform((s) => s || null)
+// Dates d'expiration (permis, garantie) : le futur est la norme.
+const futureOptionalDate = z
+  .union([z.iso.date(), z.literal('')])
+  .nullish()
+  .transform((s) => s || null)
 const amount = z
   .union([
     z.number(),
@@ -69,6 +88,10 @@ const amount = z
   .pipe(z.number().nonnegative().max(999999999999.99).multipleOf(0.01))
   .transform((n) => n.toFixed(2))
 const positive = amount.refine((x) => Number(x) > 0, 'Montant positif requis')
+const percent = amount.refine(
+  (x) => Number(x) > 0 && Number(x) <= 100,
+  'Pourcentage entre 0 et 100 requis',
+)
 export const unitInput = z.object({
   project_id: id,
   lot_code: txt.toUpperCase(),
@@ -258,6 +281,86 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('prepareNotaryReminder'), id }),
   z.object({ action: z.literal('discardNotification'), id, reason }),
   z.object({
+    action: z.literal('vefaProfile'),
+    id: id.optional(),
+    project_id: id.nullish().transform((v) => v || null),
+    name: txt,
+    prenotation_threshold_pct: percent,
+    guarantee_alert_days: z.int().min(1).max(365),
+    permit_alert_days: z.int().min(1).max(365),
+    fund_call_due_days: z.int().min(0).max(180),
+    notes: opt,
+    activate: z.boolean().default(true),
+    lines: z
+      .array(
+        z.object({
+          label: txt,
+          milestone_key: z
+            .string()
+            .trim()
+            .max(60)
+            .nullish()
+            .transform((v) => v || null),
+          percent,
+          trigger_type: z.enum(['SIGNING', 'MILESTONE', 'DELIVERY', 'MANUAL']).default('MILESTONE'),
+        }),
+      )
+      .min(1)
+      .max(30),
+  }),
+  z.object({ action: z.literal('archiveVefaProfile'), id, reason }),
+  z.object({
+    action: z.literal('projectCompliance'),
+    project_id: id,
+    permit_number: opt,
+    permit_issued_at: optionalDate,
+    permit_expires_at: futureOptionalDate,
+    guarantee_kind: opt,
+    guarantee_issuer: opt,
+    guarantee_reference: opt,
+    guarantee_amount: amount.nullish().transform((v) => v ?? null),
+    guarantee_issued_at: optionalDate,
+    guarantee_expires_at: futureOptionalDate,
+    notes: opt,
+  }),
+  z.object({
+    action: z.literal('constructionMilestone'),
+    id: id.optional(),
+    project_id: id,
+    label: txt,
+    milestone_key: z
+      .string()
+      .trim()
+      .max(60)
+      .nullish()
+      .transform((v) => v || null),
+    sort_order: z.int().min(1).max(100).default(1),
+    planned_at: z
+      .union([z.iso.date(), z.literal('')])
+      .nullish()
+      .transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('reachMilestone'),
+    id,
+    reached_at: date,
+    evidence_note: opt,
+  }),
+  z.object({ action: z.literal('cancelMilestone'), id, reason }),
+  z.object({ action: z.literal('generateSchedule'), deal_id: id }),
+  z.object({ action: z.literal('issueFundCall'), id }),
+  z.object({ action: z.literal('cancelFundCall'), id, reason }),
+  z.object({
+    action: z.literal('prenotation'),
+    deal_id: id,
+    status: z.enum(['TO_REQUEST', 'REQUESTED', 'REGISTERED', 'NOT_APPLICABLE']),
+    threshold_pct: percent.optional(),
+    requested_at: optionalDate,
+    registered_at: optionalDate,
+    reference: opt,
+    note: opt,
+  }),
+  z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
     name: txt,
@@ -328,6 +431,16 @@ export type CommandResult = {
   prepared?: number
   already?: number
   threshold?: number
+  generation?: number
+  count?: number
+  issued?: number
+  skipped?: number
+  reference?: string
+  due_at?: string
+  amount?: string
+  paid_pct?: number
+  threshold_pct?: number
+  due_prenotation?: boolean
 }
 export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<CommandResult> {
   const x = command.parse(input)
@@ -1105,6 +1218,316 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
           )
           .returning({ id: preparedNotifications.id }),
       )
+    }
+
+    case 'vefaProfile': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      await lockVefa(tx, tenant_id)
+      const total = x.lines.reduce((sum, l) => sum + Math.round(Number(l.percent) * 100), 0)
+      check(total === 10000, 'Les pourcentages doivent totaliser 100 % (actuel ' + total / 100 + ' %)')
+      const keys = x.lines.map((l) => slugKey(l.milestone_key || l.label))
+      check(
+        keys.every((k) => k.length >= 2),
+        'Clé de jalon trop courte : précisez le libellé',
+      )
+      check(new Set(keys).size === keys.length, 'Clés de jalon en double dans le profil')
+      if (x.project_id) {
+        const [project] = await tx
+          .select({ id: projects.id })
+          .from(projects)
+          .where(and(eq(projects.tenant_id, tenant_id), eq(projects.id, x.project_id)))
+        check(project, 'Programme introuvable', 409)
+      }
+      const data = {
+        project_id: x.project_id,
+        name: x.name,
+        prenotation_threshold_pct: x.prenotation_threshold_pct,
+        guarantee_alert_days: x.guarantee_alert_days,
+        permit_alert_days: x.permit_alert_days,
+        fund_call_due_days: x.fund_call_due_days,
+        notes: x.notes,
+      }
+      let profileId = x.id
+      if (profileId) {
+        const [before] = await tx
+          .select()
+          .from(vefaProfiles)
+          .where(and(eq(vefaProfiles.tenant_id, tenant_id), eq(vefaProfiles.id, profileId)))
+          .for('update')
+        check(before && before.status !== 'ARCHIVED', 'Profil VEFA introuvable ou archivé', 409)
+        // Repasser en brouillon défige les lignes ; réactivation après écriture.
+        await tx
+          .update(vefaProfiles)
+          .set({ ...data, status: 'DRAFT', updated_at: sql`now()` })
+          .where(eq(vefaProfiles.id, profileId))
+      } else {
+        const [created] = await tx
+          .insert(vefaProfiles)
+          .values({ tenant_id, ...data, status: 'DRAFT', created_by: actor.id })
+          .returning()
+        profileId = created.id
+      }
+      // Lignes : désactiver puis réécrire par ordre, sans suppression, pour
+      // que la somme active ne dépasse jamais 100 % pendant l'édition.
+      await tx
+        .update(vefaProfileLines)
+        .set({ is_active: false, updated_at: sql`now()` })
+        .where(
+          and(eq(vefaProfileLines.tenant_id, tenant_id), eq(vefaProfileLines.profile_id, profileId)),
+        )
+      for (const [i, line] of x.lines.entries()) {
+        const values = {
+          milestone_key: keys[i],
+          label: line.label,
+          percent: line.percent,
+          trigger_type: line.trigger_type,
+          is_active: true,
+          updated_at: sql`now()`,
+        }
+        await tx
+          .insert(vefaProfileLines)
+          .values({ tenant_id, profile_id: profileId, sort_order: i + 1, ...values })
+          .onConflictDoUpdate({
+            target: [
+              vefaProfileLines.tenant_id,
+              vefaProfileLines.profile_id,
+              vefaProfileLines.sort_order,
+            ],
+            set: values,
+          })
+      }
+      if (x.activate) {
+        // Un seul profil actif par périmètre : l'ancien repasse en brouillon.
+        await tx
+          .update(vefaProfiles)
+          .set({ status: 'DRAFT', updated_at: sql`now()` })
+          .where(
+            and(
+              eq(vefaProfiles.tenant_id, tenant_id),
+              eq(vefaProfiles.status, 'ACTIVE'),
+              x.project_id ? eq(vefaProfiles.project_id, x.project_id) : isNull(vefaProfiles.project_id),
+            ),
+          )
+        await tx
+          .update(vefaProfiles)
+          .set({ status: 'ACTIVE', updated_at: sql`now()` })
+          .where(eq(vefaProfiles.id, profileId))
+      }
+      return { id: profileId, count: x.lines.length }
+    }
+    case 'archiveVefaProfile': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const entry = changed(
+        await tx
+          .update(vefaProfiles)
+          .set({ status: 'ARCHIVED', updated_at: sql`now()` })
+          .where(
+            and(
+              eq(vefaProfiles.tenant_id, tenant_id),
+              eq(vefaProfiles.id, x.id),
+              sql`${vefaProfiles.status} <> 'ARCHIVED'`,
+            ),
+          )
+          .returning({ id: vefaProfiles.id }),
+      )
+      await trace(
+        tx,
+        actor,
+        'vefa_profiles',
+        x.id,
+        x.reason,
+        {},
+        { status: 'ARCHIVED' },
+        'VEFA_PROFILE_ARCHIVED',
+      )
+      return entry
+    }
+    case 'projectCompliance': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const { action, ...data } = x
+      check(
+        !data.permit_expires_at ||
+          !data.permit_issued_at ||
+          data.permit_expires_at >= data.permit_issued_at,
+        'Expiration du permis antérieure à sa délivrance',
+      )
+      check(
+        !data.guarantee_expires_at ||
+          !data.guarantee_issued_at ||
+          data.guarantee_expires_at >= data.guarantee_issued_at,
+        'Expiration de la garantie antérieure à son émission',
+      )
+      const entry = changed(
+        await tx
+          .insert(projectCompliance)
+          .values({ tenant_id, ...data, updated_by: actor.id })
+          .onConflictDoUpdate({
+            target: [projectCompliance.tenant_id, projectCompliance.project_id],
+            set: { ...data, updated_by: actor.id, updated_at: sql`now()` },
+          })
+          .returning({ id: projectCompliance.id }),
+      )
+      return entry
+    }
+    case 'constructionMilestone': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const key = slugKey(x.milestone_key || x.label)
+      check(key.length >= 2, 'Clé de jalon trop courte : précisez le libellé')
+      if (x.id) {
+        const [before] = await tx
+          .select()
+          .from(constructionMilestones)
+          .where(
+            and(eq(constructionMilestones.tenant_id, tenant_id), eq(constructionMilestones.id, x.id)),
+          )
+          .for('update')
+        check(before && before.status === 'PLANNED', 'Jalon introuvable ou déjà constaté', 409)
+        check(
+          before!.project_id === x.project_id && before!.milestone_key === key,
+          'Programme et clé de jalon figés : annulez puis recréez',
+          409,
+        )
+        return changed(
+          await tx
+            .update(constructionMilestones)
+            .set({
+              label: x.label,
+              sort_order: x.sort_order,
+              planned_at: x.planned_at,
+              updated_at: sql`now()`,
+            })
+            .where(eq(constructionMilestones.id, x.id))
+            .returning({ id: constructionMilestones.id }),
+        )
+      }
+      return changed(
+        await tx
+          .insert(constructionMilestones)
+          .values({
+            tenant_id,
+            project_id: x.project_id,
+            milestone_key: key,
+            label: x.label,
+            sort_order: x.sort_order,
+            planned_at: x.planned_at,
+            created_by: actor.id,
+          })
+          .returning({ id: constructionMilestones.id }),
+      )
+    }
+    case 'reachMilestone': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      await lockVefa(tx, tenant_id)
+      const [before] = await tx
+        .select()
+        .from(constructionMilestones)
+        .where(and(eq(constructionMilestones.tenant_id, tenant_id), eq(constructionMilestones.id, x.id)))
+        .for('update')
+      check(before && before.status === 'PLANNED', 'Jalon introuvable ou déjà constaté', 409)
+      await tx
+        .update(constructionMilestones)
+        .set({
+          status: 'REACHED',
+          reached_at: x.reached_at,
+          evidence_note: x.evidence_note,
+          reached_by: actor.id,
+          updated_at: sql`now()`,
+        })
+        .where(eq(constructionMilestones.id, x.id))
+      await trace(
+        tx,
+        actor,
+        'construction_milestones',
+        x.id,
+        x.evidence_note || 'Jalon constaté',
+        { status: before!.status },
+        { status: 'REACHED', reached_at: x.reached_at },
+        'MILESTONE_REACHED',
+      )
+      // Le constat du jalon émet les appels des échéances correspondantes.
+      // Permis/garantie manquants restent des alertes, pas des blocages.
+      const calls = await issueCallsForMilestone(tx, actor, before!.project_id, before!.milestone_key)
+      return { id: x.id, ...calls }
+    }
+    case 'cancelMilestone': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const entry = changed(
+        await tx
+          .update(constructionMilestones)
+          .set({ status: 'CANCELLED', evidence_note: x.reason, updated_at: sql`now()` })
+          .where(
+            and(
+              eq(constructionMilestones.tenant_id, tenant_id),
+              eq(constructionMilestones.id, x.id),
+              eq(constructionMilestones.status, 'PLANNED'),
+            ),
+          )
+          .returning({ id: constructionMilestones.id }),
+      )
+      await trace(
+        tx,
+        actor,
+        'construction_milestones',
+        x.id,
+        x.reason,
+        {},
+        { status: 'CANCELLED' },
+        'MILESTONE_CANCELLED',
+      )
+      return entry
+    }
+    case 'generateSchedule': {
+      allow(role, 'DAF', 'COMPTABLE', 'JURIDIQUE')
+      return generateSchedule(tx, actor, x.deal_id)
+    }
+    case 'issueFundCall': {
+      allow(role, 'DAF', 'COMPTABLE')
+      return issueFundCall(tx, actor, x.id)
+    }
+    case 'cancelFundCall': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const result = await cancelFundCall(tx, actor, x.id, x.reason)
+      await trace(
+        tx,
+        actor,
+        'fund_calls',
+        x.id,
+        x.reason,
+        { status: 'ISSUED' },
+        { status: 'CANCELLED' },
+        'FUND_CALL_CANCELLED',
+      )
+      return result
+    }
+    case 'prenotation': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const state = await prenotationState(tx, tenant_id, x.deal_id)
+      check(x.status !== 'REQUESTED' || x.requested_at, 'Date de demande de prénotation requise')
+      check(x.status !== 'REGISTERED' || x.registered_at, 'Date d’inscription de la prénotation requise')
+      const data = {
+        status: x.status,
+        threshold_pct: x.threshold_pct ?? String(state.threshold_pct),
+        requested_at: x.requested_at,
+        registered_at: x.registered_at,
+        reference: x.reference,
+        note: x.note,
+      }
+      const entry = changed(
+        await tx
+          .insert(prenotations)
+          .values({ tenant_id, deal_id: x.deal_id, ...data, updated_by: actor.id })
+          .onConflictDoUpdate({
+            target: [prenotations.tenant_id, prenotations.deal_id],
+            set: { ...data, updated_by: actor.id, updated_at: sql`now()` },
+          })
+          .returning({ id: prenotations.id }),
+      )
+      return {
+        id: entry.id,
+        paid_pct: state.paid_pct,
+        threshold_pct: Number(data.threshold_pct),
+        due_prenotation: state.due,
+      }
     }
     case 'view': {
       const { action, ...data } = x

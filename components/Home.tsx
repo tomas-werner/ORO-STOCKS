@@ -250,6 +250,36 @@ export default function Home() {
         </section>
       </div>
       {can(role, 'DAF') && <Financial short />}
+      {data.vefaAlerts.length > 0 && (
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Alertes VEFA <span className="counter">{data.vefaAlerts.length}</span>
+            </h2>
+            <button className="link" onClick={() => go('settings', 'vefa')}>
+              Profils, permis & jalons
+            </button>
+          </div>
+          <div className="priority">
+            {data.vefaAlerts.slice(0, 5).map((a, i) => {
+              const row = a.deal_id ? rows.deals.find((r) => r.id === a.deal_id) : undefined
+              return (
+                <button key={i} onClick={() => (row ? open('detail', row) : go('settings', 'vefa'))}>
+                  <div className="flex-1 min-w-0">
+                    <strong>{a.message}</strong>
+                    <small>Alertes paramétrables, sans blocage — validation notaire requise.</small>
+                  </div>
+                  <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                    {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
       <div className="twocol">
         <section className="panel">
           <div className="panelTop">

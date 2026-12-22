@@ -24,9 +24,10 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
 - [x] Lot 2 vente : options avec expiration automatique, liste d'attente par lot
   avec proposition au candidat suivant, relances notaire préparées et
   journalisées (aucun envoi externe sans fournisseur intégré).
-- [ ] Lot 3 VEFA : échéancier paramétrable par jalons, appels de fonds,
-  garde-fous permis/garantie, prénotation dès 50 % payé. Aucun pourcentage
-  légal en dur : paramètres configurables et alertes.
+- [x] Lot 3 VEFA : échéancier paramétrable par jalons chantier, appels de
+  fonds, garde-fous permis de construire / garantie d'achèvement en alertes,
+  prénotation dès le seuil payé paramétré (50 % par défaut). Aucun
+  pourcentage légal en dur : paramètres configurables par société/programme.
 - [ ] Lot 4 encaissements : chèques en portefeuille, remises en banque, reste à recouvrer.
 - [ ] Lot 5 différenciation : suivi TF lot par lot, portail acquéreur,
   documents FR/AR, CIN chiffrée et masquée (loi 09-08).
@@ -81,3 +82,46 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   prepared_notifications), RLS, audit, index partiels et déclencheurs de
   garde. Les sauvegardes antérieures au lot 2 restent restaurables
   (nouvelles tables comptées à zéro).
+
+## VEFA (lot 3)
+
+- Profils d'échéancier paramétrables par société ou par programme
+  (Paramètres → VEFA & jalons, ADMIN/DAF/JURIDIQUE) : lignes libellé,
+  pourcentage, déclencheur (signature, jalon chantier, livraison, manuel),
+  clé de jalon ; total obligatoirement 100 %, un seul profil actif par
+  périmètre, le profil programme prime sur le profil société. Seuils
+  modifiables : prénotation (% payé, 50 % par défaut), alertes permis et
+  garantie avant expiration (jours), délai de paiement des appels de fonds.
+  Aucun pourcentage n'est pré-rempli ni présenté comme légal : ce sont vos
+  paramètres contractuels, à valider par votre notaire ; l'application ne
+  remplace pas un notaire.
+- Échéancier par dossier généré depuis le profil résolu, montants au
+  centime (dernière ligne absorbe l'arrondi, somme = prix convenu).
+  Régénération possible tant qu'aucun appel n'est émis ; les générations
+  remplacées sont annulées, jamais supprimées. Imputation des paiements
+  enregistrés dans l'ordre des échéances (FIFO) pour le reste à appeler.
+- Jalons chantier par programme (clé, libellé, date prévue) : le constat
+  « atteint » (DAF/JURIDIQUE, note de constat) émet les appels de fonds des
+  échéances de ce jalon pour les dossiers en cours. Appel manuel possible
+  par échéance (DAF/COMPTABLE). Référence séquentielle AF-AAAA-NNNN,
+  montant = reste non couvert, échéance = émission + délai paramétré.
+  Journal interne uniquement, aucun envoi externe ; annulation motivée
+  tracée, l'échéance repasse en prévu.
+- Garde-fous permis de construire et garantie d'achèvement par programme
+  (numéros, émetteur, montant, dates) : manquant, expiré ou proche de
+  l'expiration = alertes au cockpit, en fiche et dans l'onglet VEFA,
+  visibles aussi du commercial pour les alertes programme. Alertes
+  uniquement, jamais de blocage de vente sur un fondement juridique non
+  vérifié.
+- Prénotation : alerte dès que paiements enregistrés / prix convenu atteint
+  le seuil paramétré ; suivi à demander / demandée / inscrite / sans objet
+  avec dates et référence (DAF/JURIDIQUE). Autres alertes : appel en
+  retard, jalon atteint non appelé, échéancier absent ou ne totalisant
+  plus le prix convenu après correction.
+- Migration `007_vefa_schedules_calls.sql` : 7 tables (vefa_profiles,
+  vefa_profile_lines, project_compliance, construction_milestones,
+  deal_installments, fund_calls, prenotations), RLS, audit, index partiels
+  et déclencheurs de garde (activation à 100 %, lignes figées si profil
+  actif, échéances et appels immuables hors transitions prévues). Les
+  sauvegardes antérieures au lot 3 restent restaurables (nouvelles tables
+  comptées à zéro).

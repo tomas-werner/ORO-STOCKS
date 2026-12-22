@@ -1,7 +1,8 @@
 'use client'
 import { Pencil, Plus, Server, MonitorCheck } from 'lucide-react'
 import { useApp } from './context'
-import { dateFR, label } from '../lib/shared'
+import { can, dateFR, label, money } from '../lib/shared'
+import { VEFA_NOTICE } from '../lib/vefa'
 import { eventText } from './Home'
 const names = {
   project: 'Projets',
@@ -10,6 +11,7 @@ const names = {
   field: 'Colonnes personnalisées',
   audit: 'Journal d’audit',
   rules: 'Règles de vente',
+  vefa: 'VEFA & jalons',
   notifications: 'Relances préparées',
   integrations: 'Connexions',
 }
@@ -62,6 +64,12 @@ export default function Preferences() {
               Modifier les règles
             </button>
           )}
+          {tab === 'vefa' && !preview && can(data.user.role, 'DAF', 'JURIDIQUE') && (
+            <button className="btn primary" onClick={() => open('vefaProfile')}>
+              <Plus />
+              Nouveau profil VEFA
+            </button>
+          )}
           {tab === 'notifications' && !preview && (
             <button className="btn primary" onClick={() => open('prepareNotaryReminders')}>
               <Plus />
@@ -71,6 +79,7 @@ export default function Preferences() {
           {tab !== 'audit' &&
             tab !== 'integrations' &&
             tab !== 'rules' &&
+            tab !== 'vefa' &&
             tab !== 'notifications' &&
             !preview && (
               <button className="btn primary" onClick={() => open(tab)}>
@@ -191,6 +200,170 @@ export default function Preferences() {
                 Variables : {'{notaire}, {lot}, {projet}, {acte}, {acquereur}, {envoi}, {jours}'}
               </small>
             </details>
+          </>
+        ) : tab === 'vefa' ? (
+          <>
+            <p>{VEFA_NOTICE}</p>
+            {data.vefaAlerts.length > 0 && (
+              <section>
+                <h3>Alertes VEFA ({data.vefaAlerts.length})</h3>
+                {data.vefaAlerts.slice(0, 20).map((a, i) => (
+                  <p className="notice" key={i}>
+                    <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                      {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                    </span>{' '}
+                    {a.message}
+                  </p>
+                ))}
+              </section>
+            )}
+            <section>
+              <h3>Profils d’échéancier</h3>
+              {data.vefaProfiles.map((profile) => (
+                <details key={profile.id} open={profile.status === 'ACTIVE'}>
+                  <summary>
+                    <span>
+                      {profile.name} ·{' '}
+                      {profile.project_id
+                        ? data.projects.find((p) => p.id === profile.project_id)?.name
+                        : 'Société'}{' '}
+                      · {label(profile.status === 'ACTIVE' ? 'ACTIVE' : profile.status)}
+                    </span>
+                    <small>
+                      Prénotation dès {Number(profile.prenotation_threshold_pct).toLocaleString('fr-FR')}{' '}
+                      % payé · appels à {profile.fund_call_due_days} j · alertes permis{' '}
+                      {profile.permit_alert_days} j / garantie {profile.guarantee_alert_days} j
+                    </small>
+                  </summary>
+                  {data.vefaProfileLines
+                    .filter((l) => l.profile_id === profile.id)
+                    .map((l) => (
+                      <div className="listline" key={l.id}>
+                        <div>
+                          <strong>
+                            {l.sort_order}. {l.label}
+                          </strong>
+                          <small>
+                            {label(l.trigger_type)} · clé {l.milestone_key}
+                          </small>
+                        </div>
+                        <span className="badge">{Number(l.percent).toLocaleString('fr-FR')} %</span>
+                      </div>
+                    ))}
+                  {profile.notes && <small>{profile.notes}</small>}
+                  {!preview &&
+                    profile.status !== 'ARCHIVED' &&
+                    can(data.user.role, 'DAF', 'JURIDIQUE') && (
+                      <div className="actions">
+                        <button
+                          className="btn"
+                          onClick={() => open('vefaProfile', undefined, profile.id)}
+                        >
+                          <Pencil /> Modifier
+                        </button>
+                        <button
+                          className="btn danger"
+                          onClick={() => open('archiveVefaProfile', undefined, profile.id)}
+                        >
+                          Archiver
+                        </button>
+                      </div>
+                    )}
+                </details>
+              ))}
+              {!data.vefaProfiles.length && (
+                <p className="empty">
+                  Aucun profil VEFA. Créez un profil société ou par programme avec vos pourcentages
+                  contractuels (total 100 %) ; aucun pourcentage n’est imposé par l’application.
+                </p>
+              )}
+            </section>
+            <section>
+              <h3>Permis, garantie et jalons par programme</h3>
+              {data.projects
+                .filter((p) => !p.archived_at)
+                .map((project) => {
+                  const c = data.compliance.find((x) => x.project_id === project.id)
+                  const milestones = data.milestones.filter((m) => m.project_id === project.id)
+                  return (
+                    <details key={project.id}>
+                      <summary>
+                        <span>{project.name}</span>
+                        <small>
+                          Permis {c?.permit_number || 'non renseigné'}
+                          {c?.permit_expires_at ? ' · expire ' + dateFR(c.permit_expires_at) : ''} ·
+                          Garantie {c?.guarantee_reference || c?.guarantee_kind || 'non renseignée'}
+                          {c?.guarantee_expires_at ? ' · expire ' + dateFR(c.guarantee_expires_at) : ''}
+                        </small>
+                      </summary>
+                      {c?.guarantee_amount && (
+                        <div className="listline">
+                          <strong>Montant garanti</strong>
+                          <span>{money(c.guarantee_amount)}</span>
+                        </div>
+                      )}
+                      {milestones.map((m) => (
+                        <div className="listline" key={m.id}>
+                          <div>
+                            <strong>
+                              {m.sort_order}. {m.label}
+                            </strong>
+                            <small>
+                              Clé {m.milestone_key}
+                              {m.planned_at ? ' · prévu ' + dateFR(m.planned_at) : ''}
+                              {m.reached_at ? ' · atteint ' + dateFR(m.reached_at) : ''}
+                              {m.evidence_note ? ' · ' + m.evidence_note : ''}
+                            </small>
+                          </div>
+                          <span className="badge">{label(m.status)}</span>
+                          {!preview &&
+                            m.status === 'PLANNED' &&
+                            can(data.user.role, 'DAF', 'JURIDIQUE') && (
+                              <>
+                                <button
+                                  className="btn primary"
+                                  onClick={() => open('reachMilestone', undefined, m.id)}
+                                >
+                                  Constater atteint
+                                </button>
+                                <button
+                                  className="iconbtn"
+                                  aria-label={'Modifier ' + m.label}
+                                  onClick={() => open('constructionMilestone', undefined, m.id)}
+                                >
+                                  <Pencil />
+                                </button>
+                                <button
+                                  className="btn"
+                                  onClick={() => open('cancelMilestone', undefined, m.id)}
+                                >
+                                  Annuler
+                                </button>
+                              </>
+                            )}
+                        </div>
+                      ))}
+                      {!milestones.length && <p className="empty">Aucun jalon chantier.</p>}
+                      {!preview && can(data.user.role, 'DAF', 'JURIDIQUE') && (
+                        <div className="actions">
+                          <button
+                            className="btn"
+                            onClick={() => open('projectCompliance', undefined, project.id)}
+                          >
+                            <Pencil /> Permis & garantie
+                          </button>
+                          <button
+                            className="btn"
+                            onClick={() => open('constructionMilestone', undefined, project.id)}
+                          >
+                            <Plus /> Ajouter un jalon
+                          </button>
+                        </div>
+                      )}
+                    </details>
+                  )
+                })}
+            </section>
           </>
         ) : tab === 'notifications' ? (
           <>

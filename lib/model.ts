@@ -27,6 +27,9 @@ export type Row = {
   escrowVat: number
   option?: Option
   waiting: number
+  paidPct: number | null
+  overdueCalls: number
+  prenotation: string
 }
 export type Column = {
   id: string
@@ -62,6 +65,9 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
     escrowVat: 0,
     option: activeOptions.get(u.id),
     waiting: waitingCounts.get(u.id) || 0,
+    paidPct: null,
+    overdueCalls: 0,
+    prenotation: '',
   }))
   const byId = new Map(units.map((r) => [r.id, r]))
   const payments = Map.groupBy(data.payments, (p) => p.deal_id)
@@ -87,8 +93,17 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
         escrowVat += asCents(m.vat_amount)
       }
     }
+    const paidInfo = data.vefaPaid.find((v) => v.deal_id === d.id)
+    const pre = data.prenotations.find((v) => v.deal_id === d.id)
     return {
       ...r,
+      paidPct: paidInfo ? paidInfo.paid_pct : null,
+      overdueCalls: data.installments.filter((i) => i.deal_id === d.id && i.overdue).length,
+      prenotation: pre
+        ? pre.status
+        : paidInfo && paidInfo.paid_pct >= paidInfo.threshold_pct
+          ? 'TO_REQUEST'
+          : '',
       id: d.id,
       d,
       a,
@@ -178,6 +193,18 @@ export function columns(data: Data, g: Grid): Column[] {
         { id: 'balance', title: 'Solde dû', get: (r) => r.balance, format: 'money' },
         { id: 'vat', title: 'TVA encaissée', get: (r) => r.vat, format: 'money' },
         { id: 'vatLocked', title: 'TVA sur séquestre', get: (r) => r.escrowVat, format: 'money' },
+        {
+          id: 'paidPct',
+          title: '% payé (VEFA)',
+          get: (r) => (r.paidPct === null ? null : r.paidPct.toLocaleString('fr-FR') + ' %'),
+        },
+        { id: 'overdueCalls', title: 'Appels en retard', get: (r) => r.overdueCalls || null },
+        {
+          id: 'prenotation',
+          title: 'Prénotation',
+          get: (r) =>
+            r.prenotation === 'REQUESTED' ? 'Demandée' : r.prenotation ? label(r.prenotation) : null,
+        },
       )
   }
   for (const f of data.fields.filter((f) => !f.is_archived)) {

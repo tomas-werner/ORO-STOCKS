@@ -3,7 +3,7 @@ import { lstat, mkdtemp, readFile, realpath, writeFile, readdir } from 'node:fs/
 import { join, relative, isAbsolute } from 'node:path'
 import pg from 'pg'
 import { z } from 'zod'
-import { tables, lot2Tables, type Table } from './guards'
+import { tables, lot2Tables, lot3Tables, type Table } from './guards'
 import { checkDatabase } from './checks'
 import { remote, pdfHash } from '../lib/server/documents'
 
@@ -38,7 +38,7 @@ const manifest = z.object({
     Object.fromEntries(
       tables.map((t) => [
         t,
-        (lot2Tables as readonly string[]).includes(t)
+        (lot2Tables as readonly string[]).includes(t) || (lot3Tables as readonly string[]).includes(t)
           ? z.number().int().nonnegative().optional()
           : z.number().int().nonnegative(),
       ]),
