@@ -7,7 +7,7 @@ import { changes, shutdownEvents } from '../lib/server/realtime'
 import { scoped } from '../lib/server/db'
 import { execute } from '../lib/server/actions'
 test(
-  'Notification PostgreSQL après validation pour la seule société concernée',
+  'Deux utilisateurs de la même société voient le projet enregistré, notifications isolées par société',
   { timeout: 10000 },
   async (t) => {
     const db = await temporaryDatabase()
@@ -22,7 +22,17 @@ test(
       await ownerTx((tx) => initCompany(tx, email, email))
     const p = await demoAccount('demo1@gmail.com'),
       q = await demoAccount('demo2@gmail.com')
-    const r = await changes(p, stop.signal)
+    await scoped(p, (tx, u) =>
+      execute(tx, u, {
+        action: 'user',
+        name: 'Collègue',
+        email: 'collegue@example.org',
+        role: 'JURIDIQUE',
+        is_active: true,
+      }),
+    )
+    const colleague = await demoAccount('collegue@example.org')
+    const r = await changes(colleague, stop.signal)
     const reader = r.body!.getReader()
     await reader.read()
     let notified = false
@@ -39,6 +49,8 @@ test(
     assert.equal(notified, false)
     await create(p)
     assert.equal(await signal, 'data: changed\n\n')
+    const { snapshot } = await import('../lib/server/read')
+    assert.equal((await scoped(colleague, snapshot)).projects[0].tf_mere, '21')
     await reader.cancel()
   },
 )

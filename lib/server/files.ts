@@ -246,7 +246,7 @@ export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
     sh.getRow(1).height = 23
     sh.getRow(1).eachCell((c) => {
       c.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF193B58' } }
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF104C32' } }
       c.alignment = { vertical: 'middle' }
     })
     return sh

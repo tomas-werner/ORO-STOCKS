@@ -3,6 +3,9 @@ const config = {
   poweredByHeader: false,
   serverExternalPackages: ['cloudinary', 'pg', 'exceljs', 'yauzl'],
   experimental: { cpus: 2 },
+  async rewrites() {
+    return [{ source: '/domaine.html', destination: '/' }]
+  },
   async headers() {
     return [
       {
@@ -13,8 +16,7 @@ const config = {
           { key: 'X-Frame-Options', value: 'DENY' },
           {
             key: 'Content-Security-Policy',
-            value:
-              "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
+            value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
           },
           { key: 'Permissions-Policy', value: 'microphone=(), camera=(), geolocation=()' },
         ],

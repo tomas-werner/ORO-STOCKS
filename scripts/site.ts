@@ -41,11 +41,14 @@ export async function checkSite(url: string, local?: Transport) {
   const home = await read(origin, '/', local)
   if (
     home.status !== 200 ||
-    !home.body.includes('ORO STOCKS') ||
+    !home.body.includes('ORO-STOCKS') ||
     home.headers['x-content-type-options'] !== 'nosniff' ||
     !/(?:^|;)\s*max-age=[1-9]\d*/i.test(home.headers['strict-transport-security'] || '')
   )
     throw Error('Accueil ou en-têtes HTTPS incorrects')
+  const team = await read(origin, '/domaine.html', local)
+  if (team.status !== 200 || !team.body.includes('ORO-STOCKS') || !team.body.includes('/_next/'))
+    throw Error('Lien de l’équipe indisponible')
   const providers = await read(origin, '/api/auth/providers', local)
   const methods = JSON.parse(providers.body)
   if (

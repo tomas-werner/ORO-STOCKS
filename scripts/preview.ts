@@ -1,3 +1,6 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import Workspace from '../components/Workspace'
 import { demoAccount } from '../lib/server/db'
 // Produit une visite statique. La source est toujours une nouvelle base temporaire.
 import { build } from 'esbuild'
@@ -17,6 +20,7 @@ try {
   const data = await scoped(await demoAccount(demoEmail), snapshot)
   data.audit = data.audit.slice(0, 40)
   data.integrations = null
+  const firstView = renderToStaticMarkup(createElement(Workspace, { initial: data }))
   const entry = `import React from "react";import {createRoot} from "react-dom/client";import Workspace from "./components/Workspace";const data=${JSON.stringify(data)};createRoot(document.getElementById("app")).render(<Workspace initial={data}/>)`
   await build({
     stdin: { contents: entry, resolveDir: process.cwd(), loader: 'tsx' },
@@ -48,8 +52,33 @@ try {
   )
   await writeFile(
     path.join(dir, 'index.html'),
-    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>ORO STOCKS · Visite interactive</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/app.css"></head><body><div id="app"></div><script src="/app.js"></script></body></html>',
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>ORO-STOCKS · Présentation</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/app.css"></head><body><div id="app">' +
+      firstView +
+      '</div><script src="/app.js"></script></body></html>',
   )
 } finally {
   await pg.stop()
 }
+
+// Version autonome à transmettre hors ligne, sans compte ni connexion réseau.
+async function inline(name: string, type: string) {
+  return 'data:' + type + ';base64,' + (await readFile(path.join(dir, name))).toString('base64')
+}
+const read = (name: string) => readFile(path.join(dir, name), 'utf8')
+let css = await read('app.css')
+for (const name of ['inter.woff2', 'manrope.woff2'])
+  css = css.replaceAll('/' + name, await inline(name, 'font/woff2'))
+const js = await read('app.js')
+if (/<\/script/i.test(js) || /<\/style/i.test(css)) throw Error('Ressource invalide')
+const licences = (await read('licences.txt'))
+  .replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;')
+const doc = (await read('index.html'))
+  .replace('/icon.svg', await inline('icon.svg', 'image/svg+xml'))
+  .replace('<link rel="stylesheet" href="/app.css">', () => '<style>' + css + '</style>')
+  .replace('<script src="/app.js"></script>', () => '<script>' + js + '</script>')
+  .replace('</body>', () => '<template id="licences">' + licences + '</template></body>')
+if (!doc.includes('ORO-STOCKS') || !doc.includes('Données fictives') || doc.includes('src="/app.js"'))
+  throw Error('Présentation incomplète')
+await writeFile(path.join(dir, 'domaine.html'), doc)

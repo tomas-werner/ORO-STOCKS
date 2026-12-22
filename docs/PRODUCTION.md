@@ -1,4 +1,4 @@
-# ORO STOCKS 1.0.8 · Ouverture du site partagé
+# ORO STOCKS 1.0.9 · Ouverture du site partagé
 
 Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
 
@@ -60,3 +60,11 @@ Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la 
 - Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
 
 Les tests sur la boucle locale utilisent un certificat éphémère. Le certificat du site, les comptes client et le réseau cible font l’objet d’une recette distincte.
+
+## 6. Première activation groupée sur Linux
+
+Pour une installation neuve utilisant exactement les chemins et les comptes des modèles, le script [activer-linux.sh](../deploy/activer-linux.sh) regroupe l’activation du serveur et de la sauvegarde. Il nécessite systemd, Python 3, runuser et Node.js 24 disponibles dans les chemins système. Préparer les deux installations de la même version, les comptes de service, le build, le certificat, le mandataire HTTPS et la [configuration de sauvegarde](SAUVEGARDE.md). Vérifier que TENANT_ID correspond à la société à protéger. Pour plusieurs sociétés, prévoir un service de sauvegarde par société. Les deux fichiers privés doivent indiquer la même connexion applicative et le même compte Cloudinary.
+
+Sur le serveur préparé, depuis la copie du code contrôlée par l’administrateur système, exécuter avec les droits d’administration `bash /opt/oro-stocks/deploy/activer-linux.sh`. Utiliser cette commande pour la première activation, avant de démarrer manuellement le serveur. Elle vérifie la configuration, lance une première sauvegarde avec restauration, active la minuterie quotidienne et démarre Next.js. Si le test HTTPS de la page principale et du chemin /domaine.html échoue à plusieurs reprises, le service web est arrêté. Les modèles ne provisionnent ni nom de domaine ni certificat.
+
+Après succès, suivre le [guide de l’équipe](EQUIPE.md) et tester les rôles depuis deux postes avant ouverture. Conserver les données de test hors de la société réelle.

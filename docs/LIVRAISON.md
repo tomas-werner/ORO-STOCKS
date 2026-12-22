@@ -1,8 +1,8 @@
 # ORO STOCKS · Fiche de livraison et de décision
 
-**Version 1.0.8 · 22 décembre 2026 · Recette locale et préparation du site partagé**
+**Version 1.0.9 · 22 décembre 2026 · Recette locale et préparation du site partagé**
 
-Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le logo et les couleurs actuels sont provisoires. Pour intégrer ultérieurement la charte du client, modifier le composant Logo dans `components/context.tsx`, l’icône dans `app/icon.svg`, les variables et polices dans `app/globals.css`.
+Le périmètre couvre le stock immobilier, le suivi des dossiers notariés, les justificatifs et les règlements. Le monogramme doré a été redessiné d’après la référence fournie. L’interface reprend le vert profond, le noir, l’or et l’ivoire. Voir le [guide de l’équipe](EQUIPE.md).
 
 ## Organisation retenue pour la recette
 

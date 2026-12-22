@@ -72,6 +72,7 @@ export default function Workspace({
   const [current, setCurrent] = useState<Page>('home'),
     [project, setProject] = useState(''),
     [filter, setFilter] = useState('all')
+  const [updated, setUpdated] = useState('')
   const [dialog, setDialog] = useState<Dialog | null>(null),
     [menu, setMenu] = useState(false)
   const [columns, setColumns] = useState<Record<string, string[]>>({})
@@ -123,6 +124,7 @@ export default function Workspace({
         fresh: Data = await response.json()
       if (request === seq.current) {
         setError('')
+        setUpdated(new Date().toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca' }))
         setData(fresh)
         setTenant(fresh.user.tenant_id)
       }
@@ -143,10 +145,17 @@ export default function Workspace({
     const focus = () => {
       if (!working.current) refresh()
     }
+    const visible = () => {
+      if (!document.hidden) focus()
+    }
+    document.addEventListener('visibilitychange', visible)
+    window.addEventListener('online', focus)
     window.addEventListener('focus', focus)
     return () => {
       clearInterval(t)
       seq.current++
+      document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('online', focus)
       window.removeEventListener('focus', focus)
     }
   }, [tenant, demoRole, preview])
@@ -365,7 +374,7 @@ export default function Workspace({
               <div className="previewInfo">
                 <span>
                   <Info size={16} />
-                  {preview ? 'Aperçu privé' : persistent ? 'Recette locale' : 'Démo locale'}
+                  {preview ? 'Présentation' : persistent ? 'Recette locale' : 'Démo locale'}
                 </span>
                 <small>
                   {preview
@@ -392,6 +401,7 @@ export default function Workspace({
                 )}
               </div>
             )}
+            {!preview && updated && <small className="syncTime">Actualisé à {updated}</small>}
             <div className="profile">
               <span className="avatar">{initials(data.user.name)}</span>
               <div className="flex-1 min-w-0">
@@ -420,7 +430,7 @@ export default function Workspace({
                   <ChevronRight size={14} />
                 </>
               )}
-              <b>{headings[page]}</b>
+              {mobile ? <Logo /> : <b>{headings[page]}</b>}
             </div>
             <div className="actions">
               <span className="topDate">
@@ -460,7 +470,7 @@ export default function Workspace({
             {mobile && (preview || demo || persistent) && (
               <p className="mobileTag">
                 {preview
-                  ? 'Aperçu privé · Données fictives en lecture seule'
+                  ? 'Présentation · Données fictives en lecture seule'
                   : persistent
                     ? 'Recette locale · Données conservées'
                     : 'Démo locale · Données temporaires'}

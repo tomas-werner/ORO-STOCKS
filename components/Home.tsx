@@ -17,17 +17,17 @@ import { useApp, initials } from './context'
 import { can, label, money, dateFR } from '../lib/shared'
 import { stat, totals, type Row } from '../lib/model'
 export const steps = [
-  { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#3975db', bg: '#ebf2ff' },
-  { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#ce8110', bg: '#fff3df' },
-  { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#078374', bg: '#dcf5ee' },
+  { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#535647', bg: '#efeee7' },
+  { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#8a641c', bg: '#faf1d8' },
+  { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#104c32', bg: '#e2f1e7' },
   { key: 'late', title: 'Retards > 30 j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
 ]
 const segments = [
-  ['AVAILABLE', 'Disponibles', '#0d9884'],
-  ['reserved', 'Réservés', '#92d5c7'],
-  ['COMPROMIS', 'Compromis', '#efb347'],
-  ['SOLD', 'Vendus', '#527cdd'],
-  ['CLOSED', 'Clôturés', '#243e61'],
+  ['AVAILABLE', 'Disponibles', '#104c32'],
+  ['reserved', 'Réservés', '#85b29b'],
+  ['COMPROMIS', 'Compromis', '#c29e48'],
+  ['SOLD', 'Vendus', '#746955'],
+  ['CLOSED', 'Clôturés', '#222520'],
 ]
 export function Financial({ short = false }: { short?: boolean }) {
   const { rows, go } = useApp()
@@ -153,7 +153,7 @@ export default function Home() {
           <div className="stockSummary">
             <div className="stock-ring">
               <svg viewBox="0 0 170 170" role="img" aria-label="Répartition par statut">
-                <circle cx="85" cy="85" r="70" fill="none" stroke="#f1f5f8" strokeWidth="19" />
+                <circle cx="85" cy="85" r="70" fill="none" stroke="#f4f1ea" strokeWidth="19" />
                 {parts.map((p) =>
                   p.qty ? (
                     <circle
@@ -171,9 +171,7 @@ export default function Home() {
                       strokeDashoffset={-100 * p.start}
                       transform="rotate(-90 85 85)"
                     >
-                      <title>
-                        {p.name} · {p.qty}
-                      </title>
+                      <title>{p.name + ' · ' + p.qty}</title>
                     </circle>
                   ) : null,
                 )}

@@ -24,7 +24,7 @@ async function fakePDF(dir: string, ref: string, stage: string, lot: string) {
   const doc = await PDFDocument.create()
   const page = doc.addPage([595, 842])
   const font = await doc.embedFont(StandardFonts.HelveticaBold)
-  page.drawText('ORO STOCKS', { x: 50, y: 765, size: 24, font, color: rgb(0.12, 0.28, 0.7) })
+  page.drawText('ORO-STOCKS', { x: 50, y: 765, size: 24, font, color: rgb(0.063, 0.298, 0.196) })
   page.drawText('EXEMPLE FICTIF SANS VALEUR JURIDIQUE', { x: 50, y: 700, size: 14, font })
   page.drawText(label(stage) + '   /   ' + ref + '   /   Lot ' + lot, { x: 50, y: 630, size: 15 })
   const b = await doc.save(),

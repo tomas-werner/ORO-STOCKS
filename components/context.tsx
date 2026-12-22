@@ -30,16 +30,19 @@ export const useApp = () => useContext(Context)
 export function Logo() {
   return (
     <div className="brand">
-      <svg width="35" height="35" viewBox="0 0 38 38" fill="none" aria-hidden="true">
-        <rect width="38" height="38" rx="10" fill="#087668" />
-        <path
-          d="M7.5 29V14L18 8.5V29h-3.6V14.6l-3.3 1.8V29zM21 29V5.8l10 5.4V29h-3.6V13.3l-2.8-1.6V29z"
-          fill="white"
-        />
+      <svg width="32" height="45" viewBox="0 0 100 140" aria-hidden="true">
+        <path d="M48 1 4 28 20 38 48 20Z" fill="#EFDA8E" />
+        <path d="M52 1 96 28 80 38 52 20Z" fill="#E7C471" />
+        <path d="M2 32 18 42 18 98 2 108Z" fill="#D9B55D" />
+        <path d="M98 32 82 42 82 98 98 108Z" fill="#BE9139" />
+        <path d="M4 112 20 102 48 120 48 139Z" fill="#B48732" />
+        <path d="M96 112 80 102 52 120 52 139Z" fill="#C9A34E" />
+        <path d="M22 42 50 24 78 42 66 50 50 40 34 50Z" fill="#D9B860" />
+        <path d="M22 46 32 53 32 87 22 94Z" fill="#E6C87B" />
+        <path d="M78 46 68 53 68 87 78 94Z" fill="#D2A94E" />
+        <path d="M22 98 34 90 50 100 66 90 78 98 50 116Z" fill="#DCBB68" />
       </svg>
-      <span>
-        ORO <span>STOCKS</span>
-      </span>
+      <span>ORO-STOCKS</span>
     </div>
   )
 }
