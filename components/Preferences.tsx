@@ -62,8 +62,9 @@ export default function Preferences() {
         {tab === 'user' ? (
           <>
             <p>
-              Liste privée des adresses autorisées. Seuls les administrateurs de cette société peuvent la
-              consulter et la modifier.
+              {preview
+                ? 'Ces comptes fictifs illustrent les cinq rôles. La liste réelle est réservée aux administrateurs de la société.'
+                : 'Liste privée des adresses autorisées. Seuls les administrateurs de cette société peuvent la consulter et la modifier.'}
             </p>
             <div className="accessTable">
               <table>
@@ -73,7 +74,7 @@ export default function Preferences() {
                     <th>Rôle</th>
                     <th>Accès</th>
                     <th>Dernière connexion</th>
-                    <th>Actions</th>
+                    {!preview && <th>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -115,8 +116,8 @@ export default function Preferences() {
                               })
                             : 'Jamais'}
                         </td>
-                        <td>
-                          {!preview && (
+                        {!preview && (
+                          <td>
                             <div className="flex items-center gap-2">
                               <button
                                 className="iconbtn"
@@ -135,8 +136,8 @@ export default function Preferences() {
                                 </button>
                               )}
                             </div>
-                          )}
-                        </td>
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
@@ -175,6 +176,28 @@ export default function Preferences() {
                 </p>
               </details>
             ))}
+          </>
+        ) : tab === 'integrations' && preview ? (
+          <>
+            <p>
+              Cette présentation fonctionne hors ligne avec des données fictives. Sur le site partagé,
+              chaque collaborateur ouvre le même lien et utilise son adresse sur un navigateur approuvé.
+            </p>
+            <div className="listline">
+              <MonitorCheck />
+              <strong>Accès par rôle</strong>
+              <span>Appareil validé par un administrateur</span>
+            </div>
+            <div className="listline">
+              <Server />
+              <strong>Stock partagé</strong>
+              <span>Actualisation après enregistrement</span>
+            </div>
+            <div className="listline">
+              <Server />
+              <strong>Documents</strong>
+              <span>Pièces privées accessibles sur autorisation</span>
+            </div>
           </>
         ) : tab === 'integrations' ? (
           <>

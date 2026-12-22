@@ -20,6 +20,13 @@ try {
   const data = await scoped(await demoAccount(demoEmail), snapshot)
   data.audit = data.audit.slice(0, 40)
   data.integrations = null
+  data.user.email = 'admin@example.org'
+  for (const u of data.team) u.email = u.role.toLowerCase() + '@example.org'
+  for (const n of data.notaries) n.phone = null
+  for (const c of data.clients) c.phone = null
+  const fallback =
+    '<div class="previewNote"><strong>ORO-STOCKS · Présentation en lecture seule</strong>Données fictives. Pour explorer les six modules, téléchargez le fichier et ouvrez-le dans un navigateur avec JavaScript activé.</div>'
+
   const firstView = renderToStaticMarkup(createElement(Workspace, { initial: data }))
   const entry = `import React from "react";import {createRoot} from "react-dom/client";import Workspace from "./components/Workspace";const data=${JSON.stringify(data)};createRoot(document.getElementById("app")).render(<Workspace initial={data}/>)`
   await build({
@@ -53,6 +60,7 @@ try {
   await writeFile(
     path.join(dir, 'index.html'),
     '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>ORO-STOCKS · Présentation</title><link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/app.css"></head><body><div id="app">' +
+      fallback +
       firstView +
       '</div><script src="/app.js"></script></body></html>',
   )
@@ -79,6 +87,10 @@ const doc = (await read('index.html'))
   .replace('<link rel="stylesheet" href="/app.css">', () => '<style>' + css + '</style>')
   .replace('<script src="/app.js"></script>', () => '<script>' + js + '</script>')
   .replace('</body>', () => '<template id="licences">' + licences + '</template></body>')
+if (
+  /@gmail\.com|postgres(?:ql)?:\/\/|AUTH_SECRET|CLOUDINARY_API_SECRET|ORO_PARK|\/workspace\//i.test(doc)
+)
+  throw Error('Élément privé ou adresse de recette dans le fichier')
 if (!doc.includes('ORO-STOCKS') || !doc.includes('Données fictives') || doc.includes('src="/app.js"'))
   throw Error('Présentation incomplète')
 await writeFile(path.join(dir, 'domaine.html'), doc)

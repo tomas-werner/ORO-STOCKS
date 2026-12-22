@@ -1,4 +1,4 @@
-# ORO STOCKS 1.0.9 · Ouverture du site partagé
+# ORO STOCKS 1.0.10 · Ouverture du site partagé
 
 Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
 

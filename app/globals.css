@@ -1574,7 +1574,7 @@ body:has(dialog[open]) {
   font-size: 0.8125rem;
   background: #104c32;
   padding: 8px 12px;
-  color: #07695e;
+  color: #ffffff;
   margin: 0 0 16px;
   border-radius: 8px;
 }
@@ -1657,4 +1657,21 @@ nav button.active svg { color: #f1d58f }
   header {padding-inline: 8px}
   .crumb .brand {font-size: .85rem}
   header .actions,.crumb {gap:4px}
+}
+
+.previewNote {
+  background: #104c32;
+  color: #fff;
+  padding: 14px 18px;
+  font-size: .9rem;
+  text-align: center;
+  line-height: 1.5;
+}
+.previewNote strong {color:#ffe7a9}
+@media (min-width:931px) {
+  .previewNote {margin-left:var(--side)}
+}
+@media(max-width: 420px) {
+  .shell .crumb .brand { white-space:nowrap; flex-shrink:1 }
+  .mobileTag { font-size:.8rem; font-weight:550; line-height:1.55 }
 }

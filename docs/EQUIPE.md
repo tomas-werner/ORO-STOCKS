@@ -2,7 +2,7 @@
 
 ## Présenter le produit
 
-Ouvrir le fichier **domaine.html** du ZIP dans un navigateur. Les six espaces présentent des exemples fictifs en lecture seule. La visite fonctionne hors ligne avec ses polices et son logo intégrés. Si un téléphone affiche seulement le premier écran, télécharger le fichier puis l’ouvrir dans un navigateur avec JavaScript activé.
+Ouvrir le fichier **domaine.html** du ZIP dans un navigateur. Les six espaces présentent des exemples fictifs en lecture seule. La visite fonctionne hors ligne avec ses polices et son logo intégrés. Si la messagerie affiche seulement le premier écran, télécharger le fichier puis l’ouvrir dans un navigateur avec JavaScript activé. Les comptes visibles emploient des adresses d’exemple. La présentation ne donne aucun accès au serveur.
 
 ## Travailler à plusieurs
 
