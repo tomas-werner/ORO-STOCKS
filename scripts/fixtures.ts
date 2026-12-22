@@ -25,6 +25,8 @@ import {
   projectCompliance,
   constructionMilestones,
   dealInstallments,
+  bankRemittances,
+  cheques,
 } from '../db/schema'
 import { scheduleAmounts } from '../lib/vefa'
 import { asCents } from '../lib/shared'
@@ -382,6 +384,53 @@ export async function seed(dir: string) {
           amount: (amounts[i] / 100).toFixed(2),
           created_by: admin.id,
         })
+    }
+    // Lot 4 encaissements (fictif) : un chèque en portefeuille à échéance
+    // proche et un chèque remis en banque, sur les premiers dossiers démo.
+    if (demoDeals.length >= 2) {
+      await tx.insert(cheques).values({
+        ...base,
+        deal_id: demoDeals[0].deal.id,
+        cheque_number: '0001234 (fictif)',
+        bank: 'Banque Atlas (fictive)',
+        amount: '50000',
+        vat_rate: '20',
+        received_at: past(10),
+        due_at: past(-5),
+        note: 'Exemple fictif de chèque en portefeuille.',
+        created_by: admin.id,
+      })
+      const [remittance] = await tx
+        .insert(bankRemittances)
+        .values({
+          ...base,
+          reference: 'RB-' + today().slice(0, 4) + '-0001',
+          bank: 'Banque Atlas (fictive)',
+          deposited_at: past(2),
+          total_amount: '40000',
+          cheque_count: 1,
+          note: 'Bordereau fictif de démonstration.',
+          created_by: admin.id,
+        })
+        .returning()
+      const [remitted] = await tx
+        .insert(cheques)
+        .values({
+          ...base,
+          deal_id: demoDeals[1].deal.id,
+          cheque_number: '0005678 (fictif)',
+          bank: 'Banque du Parc (fictive)',
+          amount: '40000',
+          vat_rate: '20',
+          received_at: past(20),
+          due_at: past(3),
+          created_by: admin.id,
+        })
+        .returning()
+      await tx
+        .update(cheques)
+        .set({ status: 'REMITTED', remittance_id: remittance.id, remitted_at: past(2) })
+        .where(sql`${cheques.id} = ${remitted.id}`)
     }
     return admin
   })

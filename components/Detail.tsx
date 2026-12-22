@@ -14,6 +14,7 @@ import { useApp } from './context'
 import { can, dateFR, label, money, fmt } from '../lib/shared'
 import { stat, type Row, type Act } from '../lib/model'
 import { VEFA_NOTICE } from '../lib/vefa'
+import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -212,8 +213,11 @@ function VefaSection({ row: r }: { row: Row }) {
               {line.sort_order}. {line.label} · {Number(line.percent).toLocaleString('fr-FR')} %
             </strong>
             <small>
-              {money(line.amount)} · imputé {money(line.paid_amount)} · reste{' '}
-              {money(line.remaining_amount)}
+              {money(line.amount)} · payé {money(line.paid_amount)}
+              {Number(line.cheque_amount) > 0
+                ? ' · couvert par chèques ' + money(line.cheque_amount)
+                : ''}{' '}
+              · reste net {money(line.remaining_amount)}
               {line.due_at ? ' · échéance ' + dateFR(line.due_at) : ''}
               {line.overdue ? ' · EN RETARD' : ''}
             </small>
@@ -577,6 +581,89 @@ export default function Detail({ row: r }: { row: Row }) {
                   Paiement
                 </button>
               )}
+              <h3>Chèques, remises & reste à recouvrer</h3>
+              {(() => {
+                const rec = data.recovery.find((v) => v.deal_id === d.id)
+                if (!rec) return null
+                const dh = (cents: number) => money(cents / 100)
+                return (
+                  <>
+                    <Pair title="Reste à recouvrer" value={dh(rec.remaining_cents)} />
+                    <Pair title="En portefeuille" value={dh(rec.portfolio_cents)} />
+                    <Pair title="Remis en banque" value={dh(rec.remitted_cents)} />
+                    <Pair title="Impayés" value={dh(rec.unpaid_cents)} />
+                    <Pair title="Reste net non couvert" value={dh(rec.net_cents)} />
+                    <Pair title="Dont échu" value={dh(rec.overdue_cents)} />
+                  </>
+                )
+              })()}
+              {data.cheques
+                .filter((c) => c.deal_id === d.id)
+                .map((c) => (
+                  <div className="listline" key={c.id}>
+                    <div>
+                      <strong>
+                        {c.instrument_kind === 'EFFET' ? 'Effet' : 'Chèque'} {c.cheque_number} ·{' '}
+                        {money(c.amount)}
+                      </strong>
+                      <small>
+                        {c.bank}
+                        {c.drawer_name ? ' · tireur ' + c.drawer_name : ''} · reçu{' '}
+                        {dateFR(c.received_at)} · échéance {dateFR(c.due_at)}
+                        {c.remittance_id
+                          ? ' · remise ' +
+                            (data.remittances.find((b) => b.id === c.remittance_id)?.reference || '')
+                          : ''}
+                        {c.cleared_at ? ' · encaissé le ' + dateFR(c.cleared_at) : ''}
+                        {c.unpaid_reason && c.status === 'UNPAID'
+                          ? ' · impayé : ' + c.unpaid_reason
+                          : ''}
+                        {c.cancel_reason ? ' · annulé : ' + c.cancel_reason : ''}
+                      </small>
+                    </div>
+                    <span className={'badge ' + (c.status === 'UNPAID' ? 'late' : '')}>
+                      {chequeStatusLabel(c.status)}
+                    </span>
+                    {!preview && can(role, 'DAF', 'COMPTABLE') && c.status === 'REMITTED' && (
+                      <>
+                        <button
+                          className="btn primary"
+                          onClick={() => open('chequeOutcome', r, c.id, 'CLEARED')}
+                        >
+                          Encaissé
+                        </button>
+                        <button
+                          className="btn danger"
+                          onClick={() => open('chequeOutcome', r, c.id, 'UNPAID')}
+                        >
+                          Impayé
+                        </button>
+                      </>
+                    )}
+                    {!preview &&
+                      can(role, 'DAF', 'COMPTABLE') &&
+                      ['IN_PORTFOLIO', 'UNPAID'].includes(c.status) && (
+                        <button className="btn" onClick={() => open('cancelCheque', r, c.id)}>
+                          Annuler
+                        </button>
+                      )}
+                  </div>
+                ))}
+              {!preview && can(role, 'DAF', 'COMPTABLE') && d.status !== 'CANCELLED' && (
+                <div className="actions">
+                  {r.recoveryNet > 0 && (
+                    <button className="btn primary" onClick={() => open('cheque', r)}>
+                      <Plus /> Recevoir un chèque / effet
+                    </button>
+                  )}
+                  {data.cheques.some((c) => ['IN_PORTFOLIO', 'UNPAID'].includes(c.status)) && (
+                    <button className="btn" onClick={() => open('bankRemittance', r)}>
+                      <Send /> Remise en banque
+                    </button>
+                  )}
+                </div>
+              )}
+              <small className="notice">{COLLECTION_NOTICE}</small>
             </section>
           )}
           <VefaSection row={r} />

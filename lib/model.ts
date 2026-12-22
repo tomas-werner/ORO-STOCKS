@@ -30,6 +30,10 @@ export type Row = {
   paidPct: number | null
   overdueCalls: number
   prenotation: string
+  portfolio: number
+  unpaid: number
+  recoveryNet: number
+  recoveryOverdue: number
 }
 export type Column = {
   id: string
@@ -68,6 +72,10 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
     paidPct: null,
     overdueCalls: 0,
     prenotation: '',
+    portfolio: 0,
+    unpaid: 0,
+    recoveryNet: 0,
+    recoveryOverdue: 0,
   }))
   const byId = new Map(units.map((r) => [r.id, r]))
   const payments = Map.groupBy(data.payments, (p) => p.deal_id)
@@ -93,6 +101,7 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
         escrowVat += asCents(m.vat_amount)
       }
     }
+    const rec = data.recovery.find((v) => v.deal_id === d.id)
     const paidInfo = data.vefaPaid.find((v) => v.deal_id === d.id)
     const pre = data.prenotations.find((v) => v.deal_id === d.id)
     return {
@@ -104,6 +113,10 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
         : paidInfo && paidInfo.paid_pct >= paidInfo.threshold_pct
           ? 'TO_REQUEST'
           : '',
+      portfolio: rec ? (rec.portfolio_cents + rec.remitted_cents) / 100 : 0,
+      unpaid: rec ? rec.unpaid_cents / 100 : 0,
+      recoveryNet: rec ? rec.net_cents / 100 : 0,
+      recoveryOverdue: rec ? rec.overdue_cents / 100 : 0,
       id: d.id,
       d,
       a,
@@ -199,6 +212,25 @@ export function columns(data: Data, g: Grid): Column[] {
           get: (r) => (r.paidPct === null ? null : r.paidPct.toLocaleString('fr-FR') + ' %'),
         },
         { id: 'overdueCalls', title: 'Appels en retard', get: (r) => r.overdueCalls || null },
+        {
+          id: 'portfolio',
+          title: 'Chèques en portefeuille/remis',
+          get: (r) => r.portfolio || null,
+          format: 'money',
+        },
+        { id: 'unpaid', title: 'Impayés', get: (r) => r.unpaid || null, format: 'money' },
+        {
+          id: 'recoveryNet',
+          title: 'Reste net à recouvrer',
+          get: (r) => r.recoveryNet,
+          format: 'money',
+        },
+        {
+          id: 'recoveryOverdue',
+          title: 'Dont échu',
+          get: (r) => r.recoveryOverdue || null,
+          format: 'money',
+        },
         {
           id: 'prenotation',
           title: 'Prénotation',

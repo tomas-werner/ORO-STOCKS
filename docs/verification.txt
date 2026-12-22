@@ -1,13 +1,13 @@
-ORO-STOCKS 1.3.0 — lot 3 VEFA, branche oro-stocks-production
+ORO-STOCKS 1.4.0 — lot 4 encaissements, branche oro-stocks-production
 Vérification locale du 22/12/2026 (PostgreSQL embarqué, utilisateur non privilégié)
 
 - typecheck : OK
-- tests : 75/75 OK, dont tests/vefa.test.ts 11/11 (migration 007 appliquée :
-  profils VEFA société/programme paramétrables total 100 %, échéancier au
-  centime et régénération avant appel, appels de fonds manuels et par jalon
-  chantier atteint avec références séquentielles, annulation tracée,
-  prénotation dès le seuil paramétré, alertes permis/garantie sans blocage,
-  rôles)
+- tests : 83/83 OK, dont tests/cheques.test.ts 8/8 (migration 008 appliquée :
+  chèques/effets en portefeuille avec échéances, plafond paiements +
+  portefeuille <= prix convenu, anti-doublon numéro/banque, remises en
+  banque RB-AAAA-NNNN et annulation, encaissement créant le paiement avec
+  TVA, impayé et re-remise, couverture VEFA sans double appel, reste à
+  recouvrer ventilé, alertes paramétrables, rôles)
 - build Next.js : OK
 - check:access : OK (cinq rôles, import, révocation)
 - check:preview : OK (présentation autonome ; Chrome absent localement,

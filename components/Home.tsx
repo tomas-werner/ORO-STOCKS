@@ -280,6 +280,48 @@ export default function Home() {
         </section>
       )}
 
+      {data.collectionSummary && can(role, 'DAF', 'COMPTABLE') && (
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Chèques & reste à recouvrer <span className="counter">{data.collectionAlerts.length}</span>
+            </h2>
+            <button className="link" onClick={() => go('settings', 'cheques')}>
+              Portefeuille, remises & alertes
+            </button>
+          </div>
+          <p className="notice">
+            Reste à recouvrer {money(data.collectionSummary.remaining_cents / 100)} · couvert par chèques{' '}
+            {money(data.collectionSummary.covered_cents / 100)} · reste net{' '}
+            {money(data.collectionSummary.net_cents / 100)} · dont échu{' '}
+            {money(data.collectionSummary.overdue_cents / 100)}. Portefeuille{' '}
+            {money(data.collectionSummary.portfolio_cents / 100)} (
+            {data.collectionSummary.portfolio_count}), échéances 30 j{' '}
+            {money(data.collectionSummary.due_30d_cents / 100)}, remis{' '}
+            {money(data.collectionSummary.remitted_cents / 100)}, impayés{' '}
+            {money(data.collectionSummary.unpaid_cents / 100)}.
+          </p>
+          <div className="priority">
+            {data.collectionAlerts.slice(0, 5).map((a, i) => {
+              const row = a.deal_id ? rows.deals.find((r) => r.id === a.deal_id) : undefined
+              return (
+                <button key={i} onClick={() => (row ? open('detail', row) : go('settings', 'cheques'))}>
+                  <div className="flex-1 min-w-0">
+                    <strong>{a.message}</strong>
+                    <small>
+                      Chèque en portefeuille ≠ encaissé : seul le sort bancaire crée le paiement.
+                    </small>
+                  </div>
+                  <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                    {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
       <div className="twocol">
         <section className="panel">
           <div className="panelTop">

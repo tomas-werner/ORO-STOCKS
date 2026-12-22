@@ -26,6 +26,8 @@ export const tables = [
   'deal_installments',
   'fund_calls',
   'prenotations',
+  'bank_remittances',
+  'cheques',
   'audit_logs',
 ] as const
 // Tables ajoutées au lot 2 : absentes des sauvegardes antérieures, qui restent
@@ -47,6 +49,9 @@ export const lot3Tables = [
   'fund_calls',
   'prenotations',
 ] as const
+// Tables ajoutées au lot 4 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot4Tables = ['bank_remittances', 'cheques'] as const
 export type Table = (typeof tables)[number]
 export async function checkGuards(c: pg.Client) {
   const policies = await c.query(
@@ -108,6 +113,8 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     ['construction_milestones', 'milestone_guard', 'ps_milestone_guard'],
     ['deal_installments', 'installment_guard', 'ps_installment_guard'],
     ['fund_calls', 'fund_call_guard', 'ps_fund_call_guard'],
+    ['cheques', 'cheque_guard', 'ps_cheque_guard'],
+    ['bank_remittances', 'remittance_guard', 'ps_remittance_guard'],
     ...tables
       .filter((t) => t !== 'tenants' && t !== 'audit_logs')
       .map((t) => [t, 'audit_change', 'ps_log']),
@@ -167,6 +174,10 @@ from pg_index where indisvalid and indisunique and indisready and indpred is not
     [
       'uq_one_issued_call_per_installment',
       "fund_calls USING btree (tenant_id, installment_id) WHERE (status = 'ISSUED'::text)",
+    ],
+    [
+      'uq_live_cheque_number',
+      "cheques USING btree (tenant_id, lower(TRIM(BOTH FROM bank)), upper(TRIM(BOTH FROM cheque_number))) WHERE (status <> 'CANCELLED'::text)",
     ],
     [
       'uq_live_device',

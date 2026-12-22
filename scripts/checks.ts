@@ -22,7 +22,7 @@ export async function checkDatabase(connectionString: string) {
         AND NOT bool_or(has_table_privilege(oid,'DELETE,TRUNCATE'))
         AND EXISTS(SELECT FROM pg_index WHERE indexrelid='public.uq_one_active_deal_per_unit'::regclass
           AND indrelid='public.deals'::regclass AND indisvalid AND indisunique AND indpred IS NOT NULL)
-        AND count(*)=25
+        AND count(*)=27
         AND bool_and(relrowsecurity AND relforcerowsecurity AND NOT pg_has_role(relowner,'MEMBER')
           AND has_table_privilege(oid,'SELECT')
           AND (relname='tenants' OR has_table_privilege(oid,'INSERT'))
@@ -30,7 +30,7 @@ export async function checkDatabase(connectionString: string) {
         AS ok
       FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'
         AND relname IN ('tenants','users','projects','units','clients','notaries','deals',
-        'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','business_settings','reservation_options','waitlist_entries','prepared_notifications','vefa_profiles','vefa_profile_lines','project_compliance','construction_milestones','deal_installments','fund_calls','prenotations','audit_logs')`)
+        'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','business_settings','reservation_options','waitlist_entries','prepared_notifications','vefa_profiles','vefa_profile_lines','project_compliance','construction_milestones','deal_installments','fund_calls','prenotations','bank_remittances','cheques','audit_logs')`)
     if (result.rows[0]?.ok !== true) throw Error('Rôle ou schéma incorrect')
     await checkGuards(client)
     await client.query('ROLLBACK')

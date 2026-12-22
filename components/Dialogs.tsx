@@ -4,6 +4,7 @@ import { X, ArrowLeft } from 'lucide-react'
 import { type Dialog, useApp } from './context'
 import { can, kinds, roles, scopes, types, label, today, money } from '../lib/shared'
 import { VEFA_NOTICE } from '../lib/vefa'
+import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
 type Choice = string | [string, string]
@@ -62,6 +63,11 @@ const titles: Record<string, string> = {
   issueFundCall: 'Émettre l’appel de fonds',
   cancelFundCall: 'Annuler l’appel de fonds',
   prenotation: 'Prénotation',
+  cheque: 'Recevoir un chèque / effet',
+  cancelCheque: 'Annuler le chèque / effet',
+  bankRemittance: 'Remise en banque',
+  cancelRemittance: 'Annuler la remise',
+  chequeOutcome: 'Sort bancaire du chèque',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -168,6 +174,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
   const milestone = data.milestones.find((x) => x.id === id)
   const installment = data.installments.find((x) => x.id === id)
   const prenotation = data.prenotations.find((x) => x.deal_id === deal?.id)
+  const cheque = data.cheques.find((x) => x.id === id)
+  const remittance = data.remittances.find((x) => x.id === id)
+  const eligibleCheques = data.cheques.filter((c) => ['IN_PORTFOLIO', 'UNPAID'].includes(c.status))
   const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
   const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
   const cols = k === 'columns' ? columns(data, page as Grid) : []
@@ -463,6 +472,17 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         rules.waitlist_offer_days,
       )
       number('notary_reminder_days', 'Seuil de relance notaire (jours)', rules.notary_reminder_days)
+      number(
+        'cheque_due_alert_days',
+        'Alerte échéance chèque (jours avant)',
+        rules.cheque_due_alert_days,
+      )
+      number(
+        'remittance_settlement_days',
+        'Alerte remise sans sort bancaire (jours)',
+        rules.remittance_settlement_days,
+      )
+      number('recovery_alert_days', 'Alerte reste échu à recouvrer (jours)', rules.recovery_alert_days)
       add('notary_reminder_subject', 'Objet du modèle de relance', rules.notary_reminder_subject)
       list.push({
         key: 'notary_reminder_template',
@@ -627,6 +647,99 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         'Alerte dès que le pourcentage payé (paiements enregistrés / prix convenu) atteint le seuil paramétré du profil — 50 % par défaut, modifiable. ' +
         VEFA_NOTICE
       break
+    case 'cheque':
+      select(
+        'deal_id',
+        'Dossier',
+        rows.finance
+          .filter((q) => q.d?.status !== 'CANCELLED' && q.recoveryNet > 0)
+          .map((q) => [
+            q.d!.id,
+            q.u.lot_code + ' · ' + q.client + ' · reste net ' + money(q.recoveryNet),
+          ]),
+        deal?.id,
+      )
+      select(
+        'instrument_kind',
+        'Type d’instrument',
+        [
+          ['CHEQUE', 'Chèque'],
+          ['EFFET', 'Effet de commerce'],
+        ],
+        'CHEQUE',
+      )
+      add('cheque_number', 'Numéro du chèque / effet')
+      add('bank', 'Banque tirée')
+      add('drawer_name', 'Tireur (si différent de l’acquéreur)', '', true)
+      number('amount', 'Montant TTC (DH)')
+      number('vat_rate', 'Taux de TVA à l’encaissement (%)', 0)
+      date('received_at', 'Reçu le', today(), false)
+      add('due_at', 'Échéance de l’instrument', today(), false, 'date')
+      if (deal)
+        list.push({
+          key: 'installment_id',
+          title: 'Échéance VEFA couverte',
+          optional: true,
+          opts: data.installments
+            .filter((i) => i.deal_id === deal.id)
+            .map(
+              (i) => [i.id, i.sort_order + '. ' + i.label + ' · ' + money(i.amount)] as [string, string],
+            ),
+        })
+      add('note', 'Note', '', true)
+      note = COLLECTION_NOTICE
+      break
+    case 'cancelCheque':
+      add('reason', 'Motif de l’annulation')
+      note =
+        (cheque
+          ? (cheque.instrument_kind === 'EFFET' ? 'Effet ' : 'Chèque ') +
+            cheque.cheque_number +
+            ' · ' +
+            money(cheque.amount) +
+            ' · ' +
+            chequeStatusLabel(cheque.status) +
+            '. '
+          : '') +
+        'L’annulation rouvre le reste à recouvrer du dossier ; l’instrument annulé reste au journal. Un chèque remis en banque ne peut pas être annulé ici.'
+      break
+    case 'bankRemittance':
+      add('bank', 'Banque de dépôt')
+      date('deposited_at', 'Déposée le', today(), false)
+      add('note', 'Note du bordereau', '', true)
+      note =
+        'Sélectionnez les chèques/effets en portefeuille ou impayés à remettre. Référence de bordereau générée (RB-AAAA-NNNN), total calculé au centime. Aucun envoi externe : la remise est journalisée, le sort bancaire se saisit chèque par chèque.'
+      break
+    case 'cancelRemittance':
+      add('reason', 'Motif de l’annulation')
+      note =
+        (remittance
+          ? 'Remise ' + remittance.reference + ' · ' + money(remittance.total_amount) + '. '
+          : '') +
+        'Les chèques repartent en portefeuille (ou en impayé). Impossible si un chèque a déjà reçu son sort bancaire.'
+      break
+    case 'chequeOutcome':
+      select(
+        'outcome',
+        'Sort bancaire',
+        [
+          ['CLEARED', 'Encaissé — créer le paiement'],
+          ['UNPAID', 'Impayé — créance rouverte'],
+        ],
+        entity || 'CLEARED',
+      )
+      date('date', 'Date du sort bancaire', today(), false)
+      add('reason', 'Motif (obligatoire si impayé)', '', true)
+      note =
+        (cheque
+          ? (cheque.instrument_kind === 'EFFET' ? 'Effet ' : 'Chèque ') +
+            cheque.cheque_number +
+            ' · ' +
+            money(cheque.amount) +
+            '. '
+          : '') +
+        'Encaissé : le paiement est créé à cette date (TVA au taux saisi à la réception) et le % payé VEFA avance. Impayé : le montant reste à recouvrer, remise à nouveau possible.'
+      break
     case 'import':
       list.push(projectInput)
       note =
@@ -781,6 +894,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     }
     if (k === 'projectCompliance') delete payload.id
     if (k === 'generateSchedule' || k === 'prenotation') payload.deal_id = deal!.id
+    if (['cancelCheque', 'cancelRemittance', 'chequeOutcome'].includes(k)) payload.id = id
+    if (k === 'cheque' && !v.installment_id) delete payload.installment_id
+    if (k === 'bankRemittance') payload.cheque_ids = form.getAll('cheque_ids').map((x) => String(x))
     if (k === 'prenotation' && !v.threshold_pct) delete payload.threshold_pct
     for (const name of [
       'prenotation_threshold_pct',
@@ -792,6 +908,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       if (v[name]) payload[name] = Number(v[name])
     if (k === 'waitlist' && !v.agreed_price) delete payload.agreed_price
     for (const name of [
+      'cheque_due_alert_days',
+      'remittance_settlement_days',
+      'recovery_alert_days',
       'option_days',
       'option_max_days',
       'waitlist_offer_days',
@@ -865,6 +984,24 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                   onChange={spec.key === 'field_type' ? setFieldType : undefined}
                 />
               ))}
+              {k === 'bankRemittance' && (
+                <div className="checkgrid">
+                  {eligibleCheques.map((c) => {
+                    const row = rows.finance.find((q) => q.d?.id === c.deal_id)
+                    return (
+                      <label key={c.id}>
+                        <input type="checkbox" name="cheque_ids" value={c.id} />{' '}
+                        {c.instrument_kind === 'EFFET' ? 'Effet' : 'Chèque'} {c.cheque_number} ·{' '}
+                        {money(c.amount)} · échéance {c.due_at.split('-').reverse().join('/')} ·{' '}
+                        {row ? row.u.lot_code + ' · ' + row.client : ''} · {chequeStatusLabel(c.status)}
+                      </label>
+                    )
+                  })}
+                  {!eligibleCheques.length && (
+                    <small>Aucun chèque en portefeuille ou impayé à remettre.</small>
+                  )}
+                </div>
+              )}
               {k === 'columns' && (
                 <>
                   <div className="checkgrid">

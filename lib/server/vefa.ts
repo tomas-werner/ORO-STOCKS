@@ -12,7 +12,9 @@ import {
   vefaProfiles,
 } from '../../db/schema'
 import { asCents, check, today } from '../shared'
-import { allocatePaid, paidPercent, scheduleAmounts } from '../vefa'
+import { paidPercent, scheduleAmounts } from '../vefa'
+import { allocateCover } from '../cheques'
+import { liveCheques } from './collections'
 import type { Tx } from './db'
 
 // Sérialise génération d'échéanciers et émission d'appels d'une même société
@@ -92,7 +94,8 @@ export async function paidCents(tx: Tx, tenant_id: string, deal_id: string) {
 }
 
 // Échéances courantes d'un dossier (dernière génération non annulée),
-// enrichies de l'imputation FIFO des paiements enregistrés.
+// enrichies de l'imputation FIFO des paiements puis des chèques/effets
+// vivants (lot 4) : le reste net évite tout double appel.
 export async function currentInstallments(tx: Tx, tenant_id: string, deal_id: string) {
   const rows = await tx
     .select()
@@ -103,7 +106,12 @@ export async function currentInstallments(tx: Tx, tenant_id: string, deal_id: st
   const generation = live[0]?.generation
   const current = live.filter((r) => r.generation === generation)
   const paid = await paidCents(tx, tenant_id, deal_id)
-  return { generation: generation ?? 0, installments: allocatePaid(current, paid), paid_cents: paid }
+  const instruments = await liveCheques(tx, tenant_id, deal_id)
+  return {
+    generation: generation ?? 0,
+    installments: allocateCover(current, paid, instruments),
+    paid_cents: paid,
+  }
 }
 
 // Génère (ou régénère) l'échéancier d'un dossier depuis le profil résolu.
@@ -175,7 +183,7 @@ const plusDays = (day: string, days: number) =>
   new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10)
 
 // Émet l'appel de fonds d'une échéance : montant = reste non couvert par les
-// paiements déjà imputés, échéance = émission + délai paramétré du profil.
+// paiements et chèques vivants imputés, échéance = émission + délai paramétré.
 // Journal interne uniquement, aucun envoi externe.
 export async function issueFundCall(
   tx: Tx,
@@ -196,7 +204,11 @@ export async function issueFundCall(
   const { installments } = await currentInstallments(tx, actor.tenant_id, inst!.deal_id)
   const current = installments.find((i) => i.id === installment_id)
   check(current, 'Échéance remplacée par une régénération', 409)
-  check(current!.remaining_cents > 0, 'Échéance déjà couverte par les paiements enregistrés', 409)
+  check(
+    current!.remaining_cents > 0,
+    'Échéance déjà couverte par les paiements et chèques en portefeuille',
+    409,
+  )
   const [profile] = await tx
     .select()
     .from(vefaProfiles)

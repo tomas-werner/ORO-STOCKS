@@ -486,7 +486,7 @@ export default function Workspace({
                       units: 'Inventaire des biens et suivi des mainlevées',
                       deals: 'Suivi des envois, signatures et retours du notaire',
                       vault: 'Pièces des dossiers et contrôle d’intégrité',
-                      finance: 'Encaissements, fonds séquestrés et soldes par acquéreur',
+                      finance: 'Encaissements, chèques en portefeuille, remises et reste à recouvrer',
                       settings: 'Organisation, accès et personnalisation de votre espace',
                     }[page]
                   }
@@ -509,6 +509,11 @@ export default function Workspace({
                       ))}
                     </select>
                   </label>
+                )}
+                {page === 'finance' && !preview && can(role, 'DAF', 'COMPTABLE') && (
+                  <button className="btn" onClick={() => open('bankRemittance')}>
+                    Remise en banque
+                  </button>
                 )}
                 {page === 'units' && !preview && can(role, 'JURIDIQUE') && (
                   <button className="btn" onClick={() => open('import')}>

@@ -19,20 +19,22 @@ domaine ; en cas de divergence, ce fichier et le code font foi.
 Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
 
 - [x] Lot 1 fiabilité : corrections encadrées prix/surface lot, prix/acquéreur
-  dossier, montant paiement, avec rôle, motif et trace d'audit avant/après ;
-  archivage projet/notaire/vue ; polices dédupliquées ; LICENSE ; cette page.
+      dossier, montant paiement, avec rôle, motif et trace d'audit avant/après ;
+      archivage projet/notaire/vue ; polices dédupliquées ; LICENSE ; cette page.
 - [x] Lot 2 vente : options avec expiration automatique, liste d'attente par lot
-  avec proposition au candidat suivant, relances notaire préparées et
-  journalisées (aucun envoi externe sans fournisseur intégré).
+      avec proposition au candidat suivant, relances notaire préparées et
+      journalisées (aucun envoi externe sans fournisseur intégré).
 - [x] Lot 3 VEFA : échéancier paramétrable par jalons chantier, appels de
-  fonds, garde-fous permis de construire / garantie d'achèvement en alertes,
-  prénotation dès le seuil payé paramétré (50 % par défaut). Aucun
-  pourcentage légal en dur : paramètres configurables par société/programme.
-- [ ] Lot 4 encaissements : chèques en portefeuille, remises en banque, reste à recouvrer.
+      fonds, garde-fous permis de construire / garantie d'achèvement en alertes,
+      prénotation dès le seuil payé paramétré (50 % par défaut). Aucun
+      pourcentage légal en dur : paramètres configurables par société/programme.
+- [x] Lot 4 encaissements : chèques et effets en portefeuille avec échéances,
+      remises en banque (bordereaux), encaissement créant le paiement, impayés
+      et reste à recouvrer ventilé.
 - [ ] Lot 5 différenciation : suivi TF lot par lot, portail acquéreur,
-  documents FR/AR, CIN chiffrée et masquée (loi 09-08).
+      documents FR/AR, CIN chiffrée et masquée (loi 09-08).
 - [ ] Lot 6 production : pagination serveur, contrôle PDF renforcé, nettoyage
-  des orphelins, recette réelle, checklist déploiement, second facteur.
+      des orphelins, recette réelle, checklist déploiement, second facteur.
 
 ## Règles de correction (lot 1)
 
@@ -125,3 +127,44 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   actif, échéances et appels immuables hors transitions prévues). Les
   sauvegardes antérieures au lot 3 restent restaurables (nouvelles tables
   comptées à zéro).
+
+## Encaissements (lot 4)
+
+- Chèques et effets en portefeuille par dossier (DAF/COMPTABLE) : numéro,
+  banque tirée, tireur éventuel, montant TTC au centime, taux de TVA à
+  l'encaissement, dates de réception et d'échéance (future acceptée),
+  échéance VEFA couverte facultative. Même numéro sur la même banque :
+  un seul instrument vivant par société (index partiel). Plafond en base :
+  paiements + instruments vivants (portefeuille, remis, impayés) ne
+  dépassent jamais le prix convenu ; la correction de prix et la saisie
+  d'un paiement direct respectent le même plafond.
+- Un instrument en portefeuille, remis ou impayé couvre le reste à
+  recouvrer et les échéances VEFA (imputation paiements puis instruments,
+  pas de double appel de fonds) sans compter dans le % payé, la
+  prénotation ni la TVA. Seul l'encaissement confirmé crée le paiement
+  (encaissé société, référence « Chèque n° · banque », TVA au taux saisi
+  à la réception) dans la même transaction.
+- Remises en banque : bordereau RB-AAAA-NNNN, banque de dépôt, sélection
+  de chèques en portefeuille ou impayés (re-remise), total figé au
+  centime. Sort bancaire chèque par chèque : encaissé ou impayé motivé ;
+  la remise passe « réglée » quand tout est tranché. Annulation de remise
+  possible avant tout sort bancaire (retour portefeuille/impayé) ;
+  annulation motivée d'un chèque en portefeuille ou impayé, numéro alors
+  réutilisable. Journal interne uniquement, aucun envoi externe.
+- Reste à recouvrer par dossier et société : reste, portefeuille, remis,
+  impayés, couvert, reste net non couvert, dont échu (impayés, instruments
+  échus non remis, appels échus non couverts). Visible en fiche dossier,
+  grille Finance (colonnes), cockpit, Paramètres → Chèques & recouvrement
+  et export Excel finance (feuilles Chèques & effets, Remises en banque,
+  Reste à recouvrer). Réservé ADMIN/DAF/COMPTABLE.
+- Alertes paramétrables par société (Paramètres → Règles de vente,
+  ADMIN/DAF) : échéance de chèque proche (7 j par défaut), chèque échu
+  toujours en portefeuille, remise sans sort bancaire (10 j), impayé,
+  reste net échu depuis plus de 30 j. Réglages de départ modifiables,
+  pas des délais légaux.
+- Migration `008_cheques_remittances_recovery.sql` : 2 tables
+  (bank_remittances, cheques), 3 délais dans business_settings, RLS,
+  audit, index partiel anti-doublon et déclencheurs de garde (transitions
+  d'instrument et de remise, identité figée, plafond prix). Les
+  sauvegardes antérieures au lot 4 restent restaurables (nouvelles tables
+  comptées à zéro) ; 27 tables au total.

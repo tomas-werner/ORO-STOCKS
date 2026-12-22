@@ -3,6 +3,7 @@ import { Pencil, Plus, Server, MonitorCheck } from 'lucide-react'
 import { useApp } from './context'
 import { can, dateFR, label, money } from '../lib/shared'
 import { VEFA_NOTICE } from '../lib/vefa'
+import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 import { eventText } from './Home'
 const names = {
   project: 'Projets',
@@ -13,6 +14,7 @@ const names = {
   rules: 'Règles de vente',
   vefa: 'VEFA & jalons',
   notifications: 'Relances préparées',
+  cheques: 'Chèques & recouvrement',
   integrations: 'Connexions',
 }
 export default function Preferences() {
@@ -70,6 +72,12 @@ export default function Preferences() {
               Nouveau profil VEFA
             </button>
           )}
+          {tab === 'cheques' && !preview && can(data.user.role, 'DAF', 'COMPTABLE') && (
+            <button className="btn primary" onClick={() => open('bankRemittance')}>
+              <Plus />
+              Nouvelle remise en banque
+            </button>
+          )}
           {tab === 'notifications' && !preview && (
             <button className="btn primary" onClick={() => open('prepareNotaryReminders')}>
               <Plus />
@@ -80,6 +88,7 @@ export default function Preferences() {
             tab !== 'integrations' &&
             tab !== 'rules' &&
             tab !== 'vefa' &&
+            tab !== 'cheques' &&
             tab !== 'notifications' &&
             !preview && (
               <button className="btn primary" onClick={() => open(tab)}>
@@ -363,6 +372,153 @@ export default function Preferences() {
                     </details>
                   )
                 })}
+            </section>
+          </>
+        ) : tab === 'cheques' ? (
+          <>
+            <p>{COLLECTION_NOTICE}</p>
+            {data.collectionSummary && (
+              <section>
+                <h3>Reste à recouvrer (société)</h3>
+                <div className="listline">
+                  <div>
+                    <strong>{money(data.collectionSummary.remaining_cents / 100)}</strong>
+                    <small>
+                      couvert par chèques {money(data.collectionSummary.covered_cents / 100)} · reste net{' '}
+                      {money(data.collectionSummary.net_cents / 100)} · dont échu{' '}
+                      {money(data.collectionSummary.overdue_cents / 100)}
+                    </small>
+                    <small>
+                      Portefeuille {money(data.collectionSummary.portfolio_cents / 100)} (
+                      {data.collectionSummary.portfolio_count}) · échéances 30 j{' '}
+                      {money(data.collectionSummary.due_30d_cents / 100)} · remis{' '}
+                      {money(data.collectionSummary.remitted_cents / 100)} (
+                      {data.collectionSummary.remitted_count}) · impayés{' '}
+                      {money(data.collectionSummary.unpaid_cents / 100)} (
+                      {data.collectionSummary.unpaid_count})
+                    </small>
+                  </div>
+                </div>
+              </section>
+            )}
+            {data.collectionAlerts.length > 0 && (
+              <section>
+                <h3>Alertes encaissement ({data.collectionAlerts.length})</h3>
+                {data.collectionAlerts.slice(0, 20).map((a, i) => (
+                  <p className="notice" key={i}>
+                    <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                      {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                    </span>{' '}
+                    {a.message}
+                  </p>
+                ))}
+              </section>
+            )}
+            <section>
+              <h3>Portefeuille par échéance</h3>
+              {data.cheques
+                .filter((c) => ['IN_PORTFOLIO', 'REMITTED', 'UNPAID'].includes(c.status))
+                .map((c) => {
+                  const rec = data.recovery.find((v) => v.deal_id === c.deal_id)
+                  return (
+                    <div className="listline" key={c.id}>
+                      <div>
+                        <strong>
+                          {c.instrument_kind === 'EFFET' ? 'Effet' : 'Chèque'} {c.cheque_number} ·{' '}
+                          {money(c.amount)}
+                        </strong>
+                        <small>
+                          {rec ? 'Lot ' + rec.lot_code + ' · ' + rec.client + ' · ' : ''}
+                          {c.bank} · échéance {dateFR(c.due_at)} · reçu {dateFR(c.received_at)}
+                          {c.unpaid_reason && c.status === 'UNPAID'
+                            ? ' · impayé : ' + c.unpaid_reason
+                            : ''}
+                        </small>
+                      </div>
+                      <span className={'badge ' + (c.status === 'UNPAID' ? 'late' : '')}>
+                        {chequeStatusLabel(c.status)}
+                      </span>
+                      {!preview &&
+                        can(data.user.role, 'DAF', 'COMPTABLE') &&
+                        c.status === 'REMITTED' && (
+                          <>
+                            <button
+                              className="btn primary"
+                              onClick={() => open('chequeOutcome', undefined, c.id, 'CLEARED')}
+                            >
+                              Encaissé
+                            </button>
+                            <button
+                              className="btn danger"
+                              onClick={() => open('chequeOutcome', undefined, c.id, 'UNPAID')}
+                            >
+                              Impayé
+                            </button>
+                          </>
+                        )}
+                      {!preview &&
+                        can(data.user.role, 'DAF', 'COMPTABLE') &&
+                        ['IN_PORTFOLIO', 'UNPAID'].includes(c.status) && (
+                          <button className="btn" onClick={() => open('cancelCheque', undefined, c.id)}>
+                            Annuler
+                          </button>
+                        )}
+                    </div>
+                  )
+                })}
+              {!data.cheques.some((c) => ['IN_PORTFOLIO', 'REMITTED', 'UNPAID'].includes(c.status)) && (
+                <p className="empty">Aucun chèque en portefeuille, remis ou impayé.</p>
+              )}
+            </section>
+            <section>
+              <h3>Remises en banque</h3>
+              {data.remittances.map((b) => (
+                <div className="listline" key={b.id}>
+                  <div>
+                    <strong>
+                      {b.reference} · {money(b.total_amount)}
+                    </strong>
+                    <small>
+                      {b.bank} · déposée le {dateFR(b.deposited_at)} · {b.cheque_count} chèque(s)
+                      {b.cancel_reason ? ' · annulée : ' + b.cancel_reason : ''}
+                    </small>
+                  </div>
+                  <span className="badge">{chequeStatusLabel(b.status)}</span>
+                  {!preview && can(data.user.role, 'DAF', 'COMPTABLE') && b.status === 'DEPOSITED' && (
+                    <button
+                      className="btn danger"
+                      onClick={() => open('cancelRemittance', undefined, b.id)}
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!data.remittances.length && <p className="empty">Aucune remise en banque.</p>}
+            </section>
+            <section>
+              <h3>Reste à recouvrer par dossier</h3>
+              {data.recovery
+                .filter((rec) => rec.remaining_cents > 0)
+                .sort((a, b) => b.net_cents - a.net_cents)
+                .slice(0, 30)
+                .map((rec) => (
+                  <div className="listline" key={rec.deal_id}>
+                    <div>
+                      <strong>
+                        Lot {rec.lot_code} · {rec.client}
+                      </strong>
+                      <small>
+                        reste {money(rec.remaining_cents / 100)} · couvert{' '}
+                        {money(rec.covered_cents / 100)} · net {money(rec.net_cents / 100)} · échu{' '}
+                        {money(rec.overdue_cents / 100)}
+                      </small>
+                    </div>
+                    <span className={'badge ' + (rec.overdue_cents > 0 ? 'late' : '')}>
+                      {money(rec.net_cents / 100)}
+                    </span>
+                  </div>
+                ))}
             </section>
           </>
         ) : tab === 'notifications' ? (

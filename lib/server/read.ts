@@ -24,11 +24,14 @@ import {
   dealInstallments,
   fundCalls,
   prenotations,
+  bankRemittances,
+  cheques,
 } from '../../db/schema'
 import { sweepReservations } from './reservations'
 import type { Tx, Actor } from './db'
 import { asCents, can, today } from '../shared'
-import { allocatePaid, paidPercent, vefaAlerts } from '../vefa'
+import { paidPercent, vefaAlerts } from '../vefa'
+import { allocateCover, collectionAlerts, collectionTotals, isLiveCheque, recoveryFor } from '../cheques'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -157,6 +160,30 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
   const paidByDeal = new Map<string, number>()
   for (const p of allPayments)
     paidByDeal.set(p.deal_id, (paidByDeal.get(p.deal_id) || 0) + asCents(p.amount))
+  // --- Lot 4 encaissements -------------------------------------------------
+  // Chèques/effets et remises : DAF, comptable, administrateur uniquement.
+  const chequeList = finance
+    ? await tx
+        .select()
+        .from(cheques)
+        .where(eq(cheques.tenant_id, t))
+        .orderBy(asc(cheques.due_at), asc(cheques.created_at))
+        .limit(5000)
+    : []
+  const remittanceList = finance
+    ? await tx
+        .select()
+        .from(bankRemittances)
+        .where(eq(bankRemittances.tenant_id, t))
+        .orderBy(desc(bankRemittances.deposited_at), desc(bankRemittances.created_at))
+        .limit(1000)
+    : []
+  const liveByDeal = new Map<string, typeof chequeList>()
+  for (const c of chequeList.filter((c) => isLiveCheque(c.status))) {
+    const list = liveByDeal.get(c.deal_id) || []
+    list.push(c)
+    liveByDeal.set(c.deal_id, list)
+  }
   const unitById = new Map(source.map((u) => [u.id, u]))
   const clientNames = new Map(
     (commercial
@@ -189,12 +216,14 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
   const installmentList = [...byDealInst.entries()].flatMap(([deal_id, rows]) => {
     const live = rows.filter((r) => r.status !== 'CANCELLED')
     const generation = live[0]?.generation
-    return allocatePaid(
+    return allocateCover(
       live.filter((r) => r.generation === generation),
       paidByDeal.get(deal_id) || 0,
+      liveByDeal.get(deal_id) || [],
     ).map((r) => ({
       ...r,
       paid_amount: (r.paid_cents / 100).toFixed(2),
+      cheque_amount: (r.cheque_cents / 100).toFixed(2),
       remaining_amount: (r.remaining_cents / 100).toFixed(2),
       overdue: r.status === 'CALLED' && !!r.due_at && r.due_at < today() && r.remaining_cents > 0,
     }))
@@ -269,6 +298,66 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           50,
       }))
     : []
+
+  const recoveryList = finance
+    ? allDeals
+        .filter((d) => d.status !== 'CANCELLED')
+        .map((d) => {
+          const lines = installmentList.filter((i) => i.deal_id === d.id)
+          const overdueLines = lines.filter((i) => i.overdue)
+          const rec = recoveryFor({
+            deal_id: d.id,
+            price_cents: asCents(d.agreed_price),
+            paid_cents: paidByDeal.get(d.id) || 0,
+            cheques: chequeList.filter((c) => c.deal_id === d.id),
+            day: today(),
+            overdueCallCents: overdueLines.reduce((sum, i) => sum + i.remaining_cents, 0),
+          })
+          const oldestOverdue = overdueLines
+            .map((i) => i.due_at)
+            .filter(Boolean)
+            .sort()[0]
+          return {
+            ...rec,
+            lot_code: unitById.get(d.unit_id)?.lot_code || '',
+            client: clientNames.get(d.client_id) || '',
+            overdue_since_days: oldestOverdue
+              ? Math.round((Date.parse(today()) - Date.parse(oldestOverdue)) / 86400000)
+              : null,
+          }
+        })
+    : []
+  const dealLabel = new Map(
+    allDeals.map((d) => [
+      d.id,
+      {
+        lot_code: unitById.get(d.unit_id)?.lot_code || '',
+        client: clientNames.get(d.client_id) || '',
+      },
+    ]),
+  )
+  const collectionAlertList = finance
+    ? collectionAlerts({
+        day: today(),
+        settings,
+        cheques: chequeList.map((c) => ({
+          ...c,
+          lot_code: dealLabel.get(c.deal_id)?.lot_code || '',
+          client: dealLabel.get(c.deal_id)?.client || '',
+        })),
+        remittances: remittanceList,
+        recoveries: recoveryList,
+      })
+    : []
+  const collectionSummary = finance
+    ? {
+        ...collectionTotals(chequeList, today()),
+        remaining_cents: recoveryList.reduce((sum, r) => sum + r.remaining_cents, 0),
+        covered_cents: recoveryList.reduce((sum, r) => sum + r.covered_cents, 0),
+        net_cents: recoveryList.reduce((sum, r) => sum + r.net_cents, 0),
+        overdue_cents: recoveryList.reduce((sum, r) => sum + r.overdue_cents, 0),
+      }
+    : null
 
   return {
     user,
@@ -385,6 +474,11 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     prenotations: prenotationList,
     vefaAlerts: alerts,
     vefaPaid,
+    cheques: chequeList,
+    remittances: remittanceList,
+    recovery: recoveryList,
+    collectionAlerts: collectionAlertList,
+    collectionSummary,
     accessMode: mode(),
     audit,
     integrations: admin

@@ -84,6 +84,16 @@ export const labels: Record<string, string> = {
   deal_installments: 'Échéancier VEFA',
   fund_calls: 'Appels de fonds',
   prenotations: 'Prénotations',
+  IN_PORTFOLIO: 'En portefeuille',
+  REMITTED: 'Remis en banque',
+  CLEARED: 'Encaissé',
+  UNPAID: 'Impayé',
+  DEPOSITED: 'Déposée',
+  SETTLED: 'Réglée',
+  CHEQUE: 'Chèque',
+  EFFET: 'Effet',
+  cheques: 'Chèques & effets',
+  bank_remittances: 'Remises en banque',
   pending: 'En signature',
   waiting: 'Non reçu',
   received: 'Reçu',
@@ -135,11 +145,14 @@ export const norm = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
 
-// Règles de vente paramétrables par société (lot 2). Ces valeurs par défaut
+// Règles de vente et d'encaissement paramétrables par société (lots 2 et 4). Ces valeurs par défaut
 // sont des réglages de départ modifiables dans les paramètres, pas des
 // règles légales : les durées réelles relèvent de la politique commerciale
 // et, pour les relances, de la relation avec l'étude notariale.
 export const defaultSettings = {
+  cheque_due_alert_days: 7,
+  remittance_settlement_days: 10,
+  recovery_alert_days: 30,
   option_days: 7,
   option_max_days: 30,
   waitlist_offer_days: 3,

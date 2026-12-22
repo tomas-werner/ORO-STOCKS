@@ -57,6 +57,15 @@ import {
   prenotationState,
 } from './vefa'
 import { slugKey } from '../vefa'
+import {
+  cancelCheque,
+  cancelRemittance,
+  chequeOutcome,
+  createCheque,
+  createRemittance,
+  liveCheques,
+} from './collections'
+import { asCents } from '../shared'
 import type { Tx, Actor } from './db'
 const id = z.uuid(),
   txt = z.string().trim().min(1).max(140),
@@ -234,6 +243,9 @@ const command = z.discriminatedUnion('action', [
     notary_reminder_days: z.int().min(1).max(180),
     notary_reminder_subject: z.string().trim().min(3).max(200),
     notary_reminder_template: z.string().trim().min(10).max(4000),
+    cheque_due_alert_days: z.int().min(0).max(90).default(7),
+    remittance_settlement_days: z.int().min(1).max(90).default(10),
+    recovery_alert_days: z.int().min(1).max(365).default(30),
   }),
   z.object({
     action: z.literal('option'),
@@ -361,6 +373,42 @@ const command = z.discriminatedUnion('action', [
     note: opt,
   }),
   z.object({
+    action: z.literal('cheque'),
+    deal_id: id,
+    installment_id: id.nullish().transform((v) => v || null),
+    instrument_kind: z.enum(['CHEQUE', 'EFFET']).default('CHEQUE'),
+    cheque_number: txt,
+    bank: txt,
+    drawer_name: opt,
+    amount: positive,
+    vat_rate: amount.refine((v) => Number(v) <= 100).default('0.00'),
+    received_at: date,
+    // Échéance de l'instrument : le futur est la norme (chèque à échéance).
+    due_at: z.iso.date(),
+    note: opt,
+  }),
+  z.object({ action: z.literal('cancelCheque'), id, reason }),
+  z.object({
+    action: z.literal('bankRemittance'),
+    bank: txt,
+    deposited_at: date,
+    cheque_ids: z.array(id).min(1).max(500),
+    note: opt,
+  }),
+  z.object({ action: z.literal('cancelRemittance'), id, reason }),
+  z.object({
+    action: z.literal('chequeOutcome'),
+    id,
+    outcome: z.enum(['CLEARED', 'UNPAID']),
+    date,
+    reason: z
+      .string()
+      .trim()
+      .max(300)
+      .nullish()
+      .transform((v) => v || null),
+  }),
+  z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
     name: txt,
@@ -441,6 +489,7 @@ export type CommandResult = {
   paid_pct?: number
   threshold_pct?: number
   due_prenotation?: boolean
+  payment_id?: string
 }
 export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<CommandResult> {
   const x = command.parse(input)
@@ -633,6 +682,25 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
     case 'payment': {
       allow(role, 'COMPTABLE')
       const { action, ...data } = x
+      const [dealRow] = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.tenant_id, tenant_id), eq(deals.id, x.deal_id)))
+        .for('update')
+      check(dealRow && dealRow.status !== 'CANCELLED', 'Dossier introuvable ou résilié', 409)
+      const already =
+        (
+          await tx
+            .select({ amount: payments.amount })
+            .from(payments)
+            .where(and(eq(payments.tenant_id, tenant_id), eq(payments.deal_id, x.deal_id)))
+        ).reduce((sum, m) => sum + asCents(m.amount), 0) +
+        (await liveCheques(tx, tenant_id, x.deal_id)).reduce((sum, c) => sum + asCents(c.amount), 0)
+      check(
+        already + asCents(x.amount) <= asCents(dealRow!.agreed_price),
+        'Le total dépasse le prix convenu (chèques en portefeuille inclus)',
+        422,
+      )
       return changed(
         await tx
           .insert(payments)
@@ -786,8 +854,13 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         .select({ amount: payments.amount })
         .from(payments)
         .where(and(eq(payments.tenant_id, tenant_id), eq(payments.deal_id, x.id)))
-      const total = paid.reduce((sum, m) => sum + Number(m.amount), 0)
-      check(total <= Number(x.agreed_price), 'Le prix corrigé est inférieur aux paiements enregistrés')
+      const total =
+        paid.reduce((sum, m) => sum + asCents(m.amount), 0) +
+        (await liveCheques(tx, tenant_id, x.id)).reduce((sum, c) => sum + asCents(c.amount), 0)
+      check(
+        total <= asCents(x.agreed_price),
+        'Le prix corrigé est inférieur aux paiements et chèques en portefeuille',
+      )
       check(
         Number(x.agreed_price) >= Number(before.penalty_retained),
         'Prix inférieur à l’indemnité retenue',
@@ -1528,6 +1601,52 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         threshold_pct: Number(data.threshold_pct),
         due_prenotation: state.due,
       }
+    }
+    case 'cheque': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const { action, ...data } = x
+      return createCheque(tx, actor, data)
+    }
+    case 'cancelCheque': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const result = await cancelCheque(tx, actor, x.id, x.reason)
+      await trace(tx, actor, 'cheques', x.id, x.reason, {}, { status: 'CANCELLED' }, 'CHEQUE_CANCELLED')
+      return result
+    }
+    case 'bankRemittance': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const { action, ...data } = x
+      return createRemittance(tx, actor, data)
+    }
+    case 'cancelRemittance': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const result = await cancelRemittance(tx, actor, x.id, x.reason)
+      await trace(
+        tx,
+        actor,
+        'bank_remittances',
+        x.id,
+        x.reason,
+        { status: 'DEPOSITED' },
+        { status: 'CANCELLED' },
+        'REMITTANCE_CANCELLED',
+      )
+      return result
+    }
+    case 'chequeOutcome': {
+      allow(role, 'DAF', 'COMPTABLE')
+      const result = await chequeOutcome(tx, actor, x.id, x.outcome, x.date, x.reason)
+      await trace(
+        tx,
+        actor,
+        'cheques',
+        x.id,
+        x.reason || (x.outcome === 'CLEARED' ? 'Encaissement confirmé' : 'Impayé'),
+        { status: 'REMITTED' },
+        { status: x.outcome, payment_id: result.payment_id ?? null },
+        x.outcome === 'CLEARED' ? 'CHEQUE_CLEARED' : 'CHEQUE_UNPAID',
+      )
+      return result
     }
     case 'view': {
       const { action, ...data } = x
