@@ -9,6 +9,8 @@ const names = {
   user: 'Utilisateurs',
   field: 'Colonnes personnalisées',
   audit: 'Journal d’audit',
+  rules: 'Règles de vente',
+  notifications: 'Relances préparées',
   integrations: 'Connexions',
 }
 export default function Preferences() {
@@ -19,13 +21,15 @@ export default function Preferences() {
       id: p.id,
       name: p.name,
       sub: p.city,
-      status: (p.archived_at ? 'Archivé · ' : '') + 'TF mère · ' + p.tf_mere, archived: !!p.archived_at,
+      status: (p.archived_at ? 'Archivé · ' : '') + 'TF mère · ' + p.tf_mere,
+      archived: !!p.archived_at,
     })),
     notary: data.notaries.map((n) => ({
       id: n.id,
       name: n.name,
       sub: [n.email, n.phone].filter(Boolean).join(' · '),
-      status: (n.archived_at ? 'Archivé · ' : '') + n.city, archived: !!n.archived_at,
+      status: (n.archived_at ? 'Archivé · ' : '') + n.city,
+      archived: !!n.archived_at,
     })),
     user: data.team.map((u) => ({
       id: u.id,
@@ -52,12 +56,28 @@ export default function Preferences() {
       <div className="panel preferences">
         <div className="panelTop">
           <h2>{names[tab]}</h2>
-          {tab !== 'audit' && tab !== 'integrations' && !preview && (
-            <button className="btn primary" onClick={() => open(tab)}>
-              <Plus />
-              Ajouter
+          {tab === 'rules' && !preview && (
+            <button className="btn primary" onClick={() => open('businessSettings')}>
+              <Pencil />
+              Modifier les règles
             </button>
           )}
+          {tab === 'notifications' && !preview && (
+            <button className="btn primary" onClick={() => open('prepareNotaryReminders')}>
+              <Plus />
+              Préparer les relances dues
+            </button>
+          )}
+          {tab !== 'audit' &&
+            tab !== 'integrations' &&
+            tab !== 'rules' &&
+            tab !== 'notifications' &&
+            !preview && (
+              <button className="btn primary" onClick={() => open(tab)}>
+                <Plus />
+                Ajouter
+              </button>
+            )}
         </div>
         {tab === 'user' ? (
           <>
@@ -145,6 +165,64 @@ export default function Preferences() {
               </table>
             </div>
           </>
+        ) : tab === 'rules' ? (
+          <>
+            <p>
+              Durées et modèle de relance propres à votre société. Ce sont vos règles commerciales :
+              ajustez-les selon vos pratiques et vos engagements, elles ne remplacent pas les délais
+              convenus avec les acquéreurs et les études notariales.
+            </p>
+            {[
+              ['Durée d’option par défaut', data.settings.option_days + ' jours'],
+              ['Durée d’option maximale', data.settings.option_max_days + ' jours'],
+              ['Fenêtre de proposition (liste d’attente)', data.settings.waitlist_offer_days + ' jours'],
+              ['Seuil de relance notaire', data.settings.notary_reminder_days + ' jours'],
+              ['Objet du modèle de relance', data.settings.notary_reminder_subject],
+            ].map(([k, v]) => (
+              <div className="listline" key={k}>
+                <strong>{k}</strong>
+                <span>{v}</span>
+              </div>
+            ))}
+            <details>
+              <summary>Modèle de relance notaire</summary>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{data.settings.notary_reminder_template}</p>
+              <small>
+                Variables : {'{notaire}, {lot}, {projet}, {acte}, {acquereur}, {envoi}, {jours}'}
+              </small>
+            </details>
+          </>
+        ) : tab === 'notifications' ? (
+          <>
+            <p>
+              Journal des relances notaire préparées. Aucun envoi externe n’est effectué à ce stade :
+              relisez chaque texte, puis envoyez-le par vos moyens habituels et tracez la relance dans le
+              dossier.
+            </p>
+            {data.notifications.map((n) => (
+              <details key={n.id}>
+                <summary>
+                  <span>
+                    {n.subject} · {label(n.status)}
+                  </span>
+                  <small>
+                    {n.recipient_name} · {n.recipient_email || 'e-mail manquant'} ·{' '}
+                    {dateFR(n.prepared_at)}
+                  </small>
+                </summary>
+                <p style={{ whiteSpace: 'pre-wrap' }}>{n.body}</p>
+                {n.discard_reason && <small>Motif d’abandon : {n.discard_reason}</small>}
+                {!preview && n.status === 'PREPARED' && (
+                  <div className="actions">
+                    <button className="btn" onClick={() => open('discardNotification', undefined, n.id)}>
+                      Abandonner
+                    </button>
+                  </div>
+                )}
+              </details>
+            ))}
+            {!data.notifications.length && <p className="empty">Aucune relance préparée.</p>}
+          </>
         ) : tab === 'audit' ? (
           <>
             <p>{data.audit.length} derniers événements de la société, en lecture seule.</p>
@@ -227,6 +305,7 @@ export default function Preferences() {
                     {
                       postgres: 'PostgreSQL / Neon',
                       cloudinary: 'Cloudinary',
+                      notifications: 'Fournisseur d’envoi (relances)',
                     }[k]
                   }
                 </strong>
@@ -236,8 +315,12 @@ export default function Preferences() {
                     : v
                       ? k === 'postgres'
                         ? 'Base connectée'
-                        : 'Variables présentes'
-                      : 'À configurer'}
+                        : k === 'notifications'
+                          ? 'Déclaré — envoi non intégré'
+                          : 'Variables présentes'
+                      : k === 'notifications'
+                        ? 'Non configuré — préparation seule'
+                        : 'À configurer'}
                 </span>
               </div>
             ))}
@@ -253,7 +336,11 @@ export default function Preferences() {
                 <span className="badge">{r.status}</span>
                 {!preview && (
                   <>
-                    <button className="iconbtn" aria-label={'Modifier ' + r.name} onClick={() => open(tab, undefined, r.id)}>
+                    <button
+                      className="iconbtn"
+                      aria-label={'Modifier ' + r.name}
+                      onClick={() => open(tab, undefined, r.id)}
+                    >
                       <Pencil />
                     </button>
                     {(tab === 'project' || tab === 'notary') && (

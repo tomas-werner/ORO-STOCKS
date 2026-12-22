@@ -3,7 +3,7 @@ import { lstat, mkdtemp, readFile, realpath, writeFile, readdir } from 'node:fs/
 import { join, relative, isAbsolute } from 'node:path'
 import pg from 'pg'
 import { z } from 'zod'
-import { tables, type Table } from './guards'
+import { tables, lot2Tables, type Table } from './guards'
 import { checkDatabase } from './checks'
 import { remote, pdfHash } from '../lib/server/documents'
 
@@ -34,7 +34,16 @@ const manifest = z.object({
   tenant: z.uuid(),
   created: z.iso.datetime(),
   archive: z.uuid(),
-  counts: z.strictObject(Object.fromEntries(tables.map((t) => [t, z.number().int().nonnegative()]))),
+  counts: z.strictObject(
+    Object.fromEntries(
+      tables.map((t) => [
+        t,
+        (lot2Tables as readonly string[]).includes(t)
+          ? z.number().int().nonnegative().optional()
+          : z.number().int().nonnegative(),
+      ]),
+    ),
+  ),
   docs: z.array(entry),
 })
 type Contents = z.infer<typeof manifest>
@@ -152,18 +161,25 @@ export async function openCopy(dir: string, tenant: string, key: Buffer) {
     JSON.parse((await decrypt(folder, key, 'oro-1/' + tenant, 'manifest.oro')).toString()),
   )
   if (m.tenant !== tenant || m.counts.tenants !== 1) throw Error('Mauvaise société')
+  // Sauvegarde antérieure au lot 2 : les nouvelles tables sont absentes du
+  // manifeste et du dossier ; elles comptent pour zéro ligne.
+  const present = tables.filter((t) => m.counts[t] !== undefined)
+  for (const t of tables) m.counts[t] ??= 0
   const expected = new Set([
     'manifest.oro',
-    ...tables.map((t) => t + '.oro'),
+    ...present.map((t) => t + '.oro'),
     ...m.docs.map((d) => d.id + '.oro'),
   ])
   const names = (await readdir(folder)).filter((n) => n !== 'VERIFIE')
   if (
-    expected.size !== 1 + tables.length + m.docs.length ||
+    expected.size !== 1 + present.length + m.docs.length ||
     names.length !== expected.size ||
     names.some((n) => !expected.has(n))
   )
     throw Error('Copie incomplète')
-  const get = (name: string) => decrypt(folder, key, title(m, name), name + '.oro')
+  const get = (name: string) =>
+    (present as readonly string[]).includes(name) || !(tables as readonly string[]).includes(name)
+      ? decrypt(folder, key, title(m, name), name + '.oro')
+      : Promise.resolve(Buffer.from('[]'))
   return { m, get }
 }

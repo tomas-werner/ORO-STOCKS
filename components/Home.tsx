@@ -16,11 +16,11 @@ import {
 import { useApp, initials } from './context'
 import { can, label, money, dateFR } from '../lib/shared'
 import { stat, totals, type Row } from '../lib/model'
-export const steps = [
+export const stepsFor = (days: number) => [
   { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#535647', bg: '#efeee7' },
   { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#8a641c', bg: '#faf1d8' },
   { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#104c32', bg: '#e2f1e7' },
-  { key: 'late', title: 'Retards > 30 j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
+  { key: 'late', title: 'Retards > ' + days + ' j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
 ]
 const segments = [
   ['AVAILABLE', 'Disponibles', '#104c32'],
@@ -120,7 +120,7 @@ export default function Home() {
   return (
     <div className="dashboard">
       <div className="kpis">
-        {steps.map(({ key, title, icon: Icon, color, bg }) => {
+        {stepsFor(data.settings.notary_reminder_days).map(({ key, title, icon: Icon, color, bg }) => {
           const list =
             key === 'late'
               ? late
@@ -251,6 +251,50 @@ export default function Home() {
       </div>
       {can(role, 'DAF') && <Financial short />}
       <div className="twocol">
+        <section className="panel">
+          <div className="panelTop">
+            <h2>
+              Options & liste d’attente{' '}
+              <span className="counter">{data.options.filter((o) => o.status === 'ACTIVE').length}</span>
+            </h2>
+            <button className="link" onClick={() => go('units', 'reserved')}>
+              Voir les lots réservés
+            </button>
+          </div>
+          {data.options
+            .filter((o) => o.status === 'ACTIVE')
+            .sort((a, b) => a.expires_at.localeCompare(b.expires_at))
+            .slice(0, 4)
+            .map((o) => {
+              const row = rows.units.find((r) => r.u.id === o.unit_id)
+              return (
+                <button key={o.id} className="listline" onClick={() => row && open('detail', row)}>
+                  <Building2 size={17} />
+                  <div>
+                    <strong>
+                      {row?.u.lot_code} · {o.client_name}
+                    </strong>
+                    <small>Expiration automatique le {dateFR(o.expires_at)}</small>
+                  </div>
+                  <span className="badge reserved">Option</span>
+                </button>
+              )
+            })}
+          {!data.options.some((o) => o.status === 'ACTIVE') && (
+            <p className="empty">Aucune option en cours.</p>
+          )}
+          <p className="notice">
+            {data.waitlist.filter((w) => w.status === 'WAITING' || w.status === 'OFFERED').length}{' '}
+            candidat(s) en liste d’attente ·{' '}
+            {data.notifications.filter((n) => n.status === 'PREPARED').length} relance(s) notaire
+            préparée(s), sans envoi externe.
+          </p>
+          {can(role, 'JURIDIQUE', 'DAF') && late.length > 0 && (
+            <button className="btn" onClick={() => open('prepareNotaryReminders')}>
+              Préparer les relances dues
+            </button>
+          )}
+        </section>
         <section className="panel">
           <div className="panelTop">
             <h2>Mainlevées à suivre</h2>

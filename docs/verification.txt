@@ -1,13 +1,12 @@
-ORO-STOCKS 1.1.0 — lot 1 fiabilité, branche oro-stocks-production
+ORO-STOCKS 1.2.0 — lot 2 vente, branche oro-stocks-production
 Vérification locale du 22/12/2026 (PostgreSQL embarqué, utilisateur non privilégié)
 
 - typecheck : OK
-- tests corrections/archivage : 4/4 OK (migration 005 appliquée)
-- tests import, intégrations, local, production, seed, workflow : 35/35 OK
+- tests : 64/64 OK, dont tests/reservations.test.ts 8/8 (migration 006
+  appliquée : options, expiration automatique, liste d'attente, proposition
+  au candidat suivant, conversion en dossier, relances notaire préparées
+  dédoublonnées et jamais envoyées, règles paramétrables, rôles)
 - build Next.js : OK
 - check:access : OK (cinq rôles, import, révocation)
-- check:preview : OK (présentation autonome ; Chrome absent localement, interactif en CI)
-- tests archive, checks, db, devices, durability : verts pendant la première
-  passe complète avant interruption sur events
-- tests/events.test.ts : timeout 10 s dans cet environnement, reproduit à
-  l'identique sur main 1.0.10 sans les changements du lot 1 ; à confirmer en CI
+- check:preview : OK (présentation autonome ; Chrome absent localement,
+  interactif en CI)

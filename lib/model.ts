@@ -5,6 +5,8 @@ export type Page = Grid | 'home' | 'settings'
 export type Unit = Data['units'][number]
 export type Deal = Data['deals'][number]
 export type Act = Data['acts'][number]
+export type Option = Data['options'][number]
+export type WaitlistEntry = Data['waitlist'][number]
 export type Field = Data['fields'][number]
 export type Scalar = string | number | boolean | null
 export type Row = {
@@ -23,6 +25,8 @@ export type Row = {
   balance: number
   vat: number
   escrowVat: number
+  option?: Option
+  waiting: number
 }
 export type Column = {
   id: string
@@ -35,6 +39,13 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
   const projects = new Map(data.projects.map((p) => [p.id, p])),
     clients = new Map(data.clients.map((c) => [c.id, c.name])),
     notaries = new Map(data.notaries.map((n) => [n.id, n.name]))
+  const activeOptions = new Map(
+    data.options.filter((o) => o.status === 'ACTIVE').map((o) => [o.unit_id, o]),
+  )
+  const waitingCounts = new Map<string, number>()
+  for (const w of data.waitlist)
+    if (w.status === 'WAITING' || w.status === 'OFFERED')
+      waitingCounts.set(w.unit_id, (waitingCounts.get(w.unit_id) || 0) + 1)
   const units: Row[] = data.units.map((u) => ({
     id: u.id,
     u,
@@ -49,6 +60,8 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
     balance: 0,
     vat: 0,
     escrowVat: 0,
+    option: activeOptions.get(u.id),
+    waiting: waitingCounts.get(u.id) || 0,
   }))
   const byId = new Map(units.map((r) => [r.id, r]))
   const payments = Map.groupBy(data.payments, (p) => p.deal_id)
@@ -81,7 +94,9 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
       a,
       client: clients.get(d.client_id)!,
       notary: notaries.get(d.notary_id)!,
-      ...(a ? receipt(a, data.day) : { state: 'DRAFT', age: 0, late: false }),
+      ...(a
+        ? receipt(a, data.day, data.settings.notary_reminder_days)
+        : { state: 'DRAFT', age: 0, late: false }),
       received: received / 100,
       escrow: escrow / 100,
       balance: d.status === 'CANCELLED' ? 0 : (asCents(d.agreed_price) - received - escrow) / 100,
@@ -92,7 +107,12 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
   const byDeal = new Map(deals.map((d) => [d.id, d]))
   const vault = data.acts
     .filter((a) => a.sha256_hash)
-    .map((a) => ({ ...byDeal.get(a.deal_id)!, a, id: a.id, ...receipt(a, data.day) }))
+    .map((a) => ({
+      ...byDeal.get(a.deal_id)!,
+      a,
+      id: a.id,
+      ...receipt(a, data.day, data.settings.notary_reminder_days),
+    }))
   return { units, deals, vault, finance: deals }
 }
 export function columns(data: Data, g: Grid): Column[] {
@@ -107,6 +127,14 @@ export function columns(data: Data, g: Grid): Column[] {
       { id: 'area', title: 'Surface (m²)', get: (r) => +r.u.area, format: 'area' },
       { id: 'base', title: 'Prix de base', get: (r) => +r.u.base_price, format: 'money' },
       { id: 'stat', title: 'Statut', get: (r) => stat(r.u), format: 'status' },
+      { id: 'optionClient', title: 'Option · acquéreur', get: (r) => r.option?.client_name },
+      {
+        id: 'optionExpiry',
+        title: 'Option · expiration',
+        get: (r) => r.option?.expires_at,
+        format: 'date',
+      },
+      { id: 'waiting', title: 'Liste d’attente', get: (r) => r.waiting || null },
       { id: 'mortgage', title: 'Hypothèque', get: (r) => r.u.mortgage_status, format: 'status' },
     )
   else {

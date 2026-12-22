@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -15,7 +16,12 @@ import {
   acts,
   payments,
   encumbrances,
+  businessSettings,
+  reservationOptions,
+  waitlistEntries,
+  preparedNotifications,
 } from '../db/schema'
+import { defaultSettings } from '../lib/shared'
 export const demoEmail = 'orostocks.demo.admin@gmail.com'
 export function past(n: number) {
   return new Date(Date.parse(today()) - n * 86400000).toISOString().slice(0, 10)
@@ -227,6 +233,61 @@ export async function seed(dir: string) {
           released_at: escrow ? null : past(age),
         })
       }
+    }
+    // Lot 2 : règles de vente, une option en cours, sa liste d'attente et une
+    // relance notaire préparée (journal seul, aucun envoi).
+    await tx.insert(businessSettings).values({ ...base, ...defaultSettings, updated_by: admin.id })
+    const optionUnit = us[40]
+    const [optionClient] = await tx
+      .insert(clients)
+      .values({ ...base, name: 'Client Option (fictif)' })
+      .returning()
+    await tx.insert(reservationOptions).values({
+      ...base,
+      unit_id: optionUnit.id,
+      client_id: optionClient.id,
+      agreed_price: optionUnit.base_price,
+      deposit_amount: '50000',
+      expires_at: new Date(Date.now() + 5 * 86400000).toISOString(),
+      created_by: admin.id,
+    })
+    for (const name of ['Candidate Attente 1 (fictif)', 'Candidat Attente 2 (fictif)']) {
+      const [waitingClient] = await tx
+        .insert(clients)
+        .values({ ...base, name })
+        .returning()
+      await tx.insert(waitlistEntries).values({
+        ...base,
+        unit_id: optionUnit.id,
+        client_id: waitingClient.id,
+        agreed_price: optionUnit.base_price,
+        created_by: admin.id,
+      })
+    }
+    const [lateAct] = await tx
+      .select()
+      .from(acts)
+      .where(
+        sql`${acts.tenant_id} = ${t} and ${acts.received_at} is null and ${acts.validated_at} is null`,
+      )
+      .limit(1)
+    if (lateAct) {
+      const [deal] = await tx
+        .select()
+        .from(deals)
+        .where(sql`${deals.id} = ${lateAct.deal_id}`)
+      await tx.insert(preparedNotifications).values({
+        ...base,
+        recipient_name: ns[0].name,
+        recipient_email: ns[0].email,
+        subject: 'Relance — exemple fictif préparé',
+        body: 'Bonjour,\n\nExemple fictif de relance notaire préparée et journalisée. Aucun envoi externe n’a été effectué.',
+        notary_id: deal.notary_id,
+        deal_id: deal.id,
+        act_id: lateAct.id,
+        dedupe_key: 'seed:' + lateAct.id,
+        prepared_by: admin.id,
+      })
     }
     return admin
   })

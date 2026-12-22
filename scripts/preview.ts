@@ -24,6 +24,12 @@ try {
   for (const u of data.team) u.email = u.role.toLowerCase() + '@example.org'
   for (const n of data.notaries) n.phone = null
   for (const c of data.clients) c.phone = null
+  for (const o of data.options) o.client_phone = null
+  for (const w of data.waitlist) w.client_phone = null
+  for (const n of data.notifications) {
+    n.recipient_email = null
+    n.recipient_phone = null
+  }
   const fallback =
     '<div class="previewNote"><strong>ORO-STOCKS · Présentation en lecture seule</strong>Données fictives. Pour explorer les six modules, téléchargez le fichier et ouvrez-le dans un navigateur avec JavaScript activé.</div>'
 

@@ -15,7 +15,19 @@ export const tables = [
   'encumbrances',
   'custom_field_definitions',
   'saved_views',
+  'business_settings',
+  'reservation_options',
+  'waitlist_entries',
+  'prepared_notifications',
   'audit_logs',
+] as const
+// Tables ajoutées au lot 2 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot2Tables = [
+  'business_settings',
+  'reservation_options',
+  'waitlist_entries',
+  'prepared_notifications',
 ] as const
 export type Table = (typeof tables)[number]
 export async function checkGuards(c: pg.Client) {
@@ -70,6 +82,9 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     ['encumbrances', 'mortgage_sync', 'ps_mortgage'],
     ['payments', 'check_payment', 'ps_cash'],
     ['users', 'disable_access', 'ps_remove_devices'],
+    ['reservation_options', 'option_guard', 'ps_option_guard'],
+    ['waitlist_entries', 'waitlist_guard', 'ps_waitlist_guard'],
+    ['prepared_notifications', 'notification_guard', 'ps_notification_guard'],
     ...tables
       .filter((t) => t !== 'tenants' && t !== 'audit_logs')
       .map((t) => [t, 'audit_change', 'ps_log']),
@@ -94,6 +109,22 @@ from pg_index where indisvalid and indisunique and indisready and indpred is not
       'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE (validated_at IS NOT NULL)',
     ],
     ['one_unreleased', 'encumbrances USING btree (tenant_id, unit_id) WHERE (released_at IS NULL)'],
+    [
+      'uq_one_active_option_per_unit',
+      "reservation_options USING btree (tenant_id, unit_id) WHERE (status = 'ACTIVE'::text)",
+    ],
+    [
+      'uq_one_offered_waitlist_per_unit',
+      "waitlist_entries USING btree (tenant_id, unit_id) WHERE (status = 'OFFERED'::text)",
+    ],
+    [
+      'uq_live_waitlist_client_per_unit',
+      "waitlist_entries USING btree (tenant_id, unit_id, client_id) WHERE (status = ANY (ARRAY['WAITING'::text, 'OFFERED'::text]))",
+    ],
+    [
+      'uq_prepared_notification_dedupe',
+      "prepared_notifications USING btree (tenant_id, dedupe_key) WHERE (status = 'PREPARED'::text)",
+    ],
     [
       'uq_live_device',
       'access_devices USING btree (tenant_id, user_id, fingerprint) WHERE (revoked_at IS NULL)',

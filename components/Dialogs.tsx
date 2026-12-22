@@ -41,6 +41,16 @@ const titles: Record<string, string> = {
   correctDeal: 'Corriger le dossier',
   correctPayment: 'Corriger le paiement',
   archive: 'Archiver / restaurer',
+  option: 'Poser une option',
+  cancelOption: 'Annuler l’option',
+  extendOption: 'Prolonger l’option',
+  convertOption: 'Convertir en dossier',
+  waitlist: 'Liste d’attente',
+  waitlistDecision: 'Décision liste d’attente',
+  businessSettings: 'Règles de vente',
+  prepareNotaryReminders: 'Préparer les relances notaire',
+  prepareNotaryReminder: 'Préparer la relance',
+  discardNotification: 'Abandonner la relance préparée',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -57,7 +67,16 @@ function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
         {f.title}
         {f.optional && <small> · facultatif</small>}
       </span>
-      {f.opts ? (
+      {f.type === 'textarea' ? (
+        <textarea
+          id={'ps-' + f.key}
+          name={f.key}
+          defaultValue={f.value ?? ''}
+          required={!f.optional}
+          rows={7}
+          maxLength={4000}
+        />
+      ) : f.opts ? (
         <select {...common}>
           <option value="">Sélectionner</option>
           {f.opts.map((x) => {
@@ -128,6 +147,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     u = data.team.find((x) => x.id === id),
     f = data.fields.find((x) => x.id === id)
   const m = data.mortgages.find((x) => x.unit_id === r?.u.id && !x.released_at)
+  const opt = data.options.find((x) => x.id === id)
+  const entry = data.waitlist.find((x) => x.id === id)
+  const rules = data.settings
   const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
   const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
   const cols = k === 'columns' ? columns(data, page as Grid) : []
@@ -316,26 +338,134 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       number('area', 'Surface corrigée (m²)', r?.u.area)
       number('base_price', 'Prix de base corrigé TTC (DH)', r?.u.base_price)
       add('reason', 'Motif de la correction')
-      note = 'Correction tracée dans le journal d’audit avec les anciennes valeurs. Lot non disponible : DAF ou administrateur uniquement.'
+      note =
+        'Correction tracée dans le journal d’audit avec les anciennes valeurs. Lot non disponible : DAF ou administrateur uniquement.'
       break
     case 'correctDeal':
       add('client', 'Nom de l’acquéreur', r?.client)
       add('phone', 'Téléphone', data.clients.find((c) => c.id === deal?.client_id)?.phone, true)
       number('agreed_price', 'Prix convenu corrigé TTC (DH)', deal?.agreed_price)
       add('reason', 'Motif de la correction')
-      note = 'Réservé à la DAF ou à l’administrateur. Le prix corrigé ne peut pas être inférieur aux paiements déjà enregistrés.'
+      note =
+        'Réservé à la DAF ou à l’administrateur. Le prix corrigé ne peut pas être inférieur aux paiements déjà enregistrés.'
       break
     case 'correctPayment': {
       const m = data.payments.find((x) => x.id === id)
       number('amount', 'Montant corrigé TTC (DH)', m?.amount)
       add('reason', 'Motif de la correction')
-      note = 'La TVA est recalculée automatiquement. Paiement déjà encaissé : DAF ou administrateur uniquement.'
+      note =
+        'La TVA est recalculée automatiquement. Paiement déjà encaissé : DAF ou administrateur uniquement.'
       break
     }
     case 'archive':
-      select('archived', 'État', [['yes', 'Archivé'], ['no', 'Actif']], (entity === 'project' ? p?.archived_at : entity === 'notary' ? n?.archived_at : null) ? 'yes' : 'no')
+      select(
+        'archived',
+        'État',
+        [
+          ['yes', 'Archivé'],
+          ['no', 'Actif'],
+        ],
+        (entity === 'project' ? p?.archived_at : entity === 'notary' ? n?.archived_at : null)
+          ? 'yes'
+          : 'no',
+      )
       add('reason', 'Motif')
-      note = 'L’archivage masque l’élément des listes de saisie et conserve tout l’historique. Refusé si des dossiers sont en cours.'
+      note =
+        'L’archivage masque l’élément des listes de saisie et conserve tout l’historique. Refusé si des dossiers sont en cours.'
+      break
+    case 'option':
+      add('client', 'Nom de l’acquéreur')
+      add('phone', 'Téléphone', '', true)
+      number('agreed_price', 'Prix convenu TTC (DH)', r?.u.base_price)
+      number('deposit_amount', 'Dépôt / acompte prévu (DH)', 0)
+      number('duration_days', 'Durée de l’option (jours)', rules.option_days)
+      note =
+        'L’option bloque le lot jusqu’à son expiration automatique (maximum paramétré : ' +
+        rules.option_max_days +
+        ' jours). À l’expiration, le lot est proposé au premier candidat en liste d’attente.'
+      break
+    case 'cancelOption':
+      add('reason', 'Motif de l’annulation')
+      note = 'Le lot sera immédiatement proposé au premier candidat en liste d’attente, s’il y en a un.'
+      break
+    case 'extendOption':
+      number('duration_days', 'Prolongation (jours)', rules.option_days)
+      add('reason', 'Motif de la prolongation')
+      note =
+        'Durée totale maximale paramétrée : ' +
+        rules.option_max_days +
+        ' jours depuis la pose de l’option.'
+      break
+    case 'convertOption':
+      select(
+        'notary_id',
+        'Notaire',
+        data.notaries.filter((n) => !n.archived_at).map((n) => [n.id, n.name + ' · ' + n.city]),
+      )
+      number('agreed_price', 'Prix convenu TTC (DH)', opt?.agreed_price)
+      add('compromis_deadline', 'Échéance du compromis', '', true, 'date')
+      if (can(role, 'JURIDIQUE')) date('sent_at', 'Premier envoi au notaire')
+      note =
+        'Le dossier reprend l’acquéreur de l’option (' +
+        (opt?.client_name || '') +
+        '). L’option sera marquée convertie.'
+      break
+    case 'waitlist':
+      add('client', 'Nom de l’acquéreur')
+      add('phone', 'Téléphone', '', true)
+      add('agreed_price', 'Prix envisagé TTC (DH)', '', true, 'number')
+      add('note', 'Note', '', true)
+      note =
+        'Inscription par ordre d’arrivée. Quand le lot se libère, il est proposé au premier candidat pendant ' +
+        rules.waitlist_offer_days +
+        ' jour(s) ; sans acceptation, la proposition passe au suivant.'
+      break
+    case 'waitlistDecision':
+      select(
+        'decision',
+        'Décision',
+        [
+          ['ACCEPT', 'Accepter : poser une option'],
+          ['DECLINE', 'Refuser la proposition'],
+          ['CANCEL', 'Retirer de la liste'],
+        ],
+        entity || 'ACCEPT',
+      )
+      number('duration_days', 'Durée de l’option si acceptation (jours)', rules.option_days)
+      add('reason', 'Motif (refus / retrait)', '', true)
+      note =
+        'Acceptation possible uniquement pendant la fenêtre de proposition. Un refus propose immédiatement le lot au candidat suivant.'
+      break
+    case 'businessSettings':
+      number('option_days', 'Durée d’option par défaut (jours)', rules.option_days)
+      number('option_max_days', 'Durée d’option maximale (jours)', rules.option_max_days)
+      number(
+        'waitlist_offer_days',
+        'Fenêtre de proposition liste d’attente (jours)',
+        rules.waitlist_offer_days,
+      )
+      number('notary_reminder_days', 'Seuil de relance notaire (jours)', rules.notary_reminder_days)
+      add('notary_reminder_subject', 'Objet du modèle de relance', rules.notary_reminder_subject)
+      list.push({
+        key: 'notary_reminder_template',
+        title: 'Modèle de relance notaire',
+        type: 'textarea',
+        value: rules.notary_reminder_template,
+      })
+      note =
+        'Variables du modèle : {notaire}, {lot}, {projet}, {acte}, {acquereur}, {envoi}, {jours}. Ces durées sont vos règles commerciales, modifiables à tout moment ; elles ne remplacent pas les délais convenus avec les acquéreurs et les études.'
+      break
+    case 'prepareNotaryReminders':
+    case 'prepareNotaryReminder':
+      note =
+        'Les relances dues (attente supérieure à ' +
+        rules.notary_reminder_days +
+        ' jours) seront préparées et journalisées avec le modèle paramétré. Aucun e-mail ni message ne sera envoyé : aucun fournisseur d’envoi n’est intégré à ce stade. Vous pourrez relire chaque texte préparé avant tout envoi manuel.'
+      break
+    case 'discardNotification':
+      add('reason', 'Motif de l’abandon')
+      note =
+        'La relance préparée restera au journal avec ce motif. Une nouvelle préparation redeviendra possible pour ce cycle.'
       break
     case 'import':
       list.push(projectInput)
@@ -427,13 +557,39 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     if (k === 'correctUnit') payload.id = r!.u.id
     if (k === 'correctDeal') payload.id = deal!.id
     if (k === 'correctPayment') payload.id = id
-    if (k === 'archive') { payload.id = id; payload.entity = dialog.entity; payload.archived = v.archived === 'yes' }
+    if (k === 'archive') {
+      payload.id = id
+      payload.entity = dialog.entity
+      payload.archived = v.archived === 'yes'
+    }
     if (k === 'act') {
       payload.act_type = entity
       payload.deal_id = deal!.id
     }
     if (k === 'mortgage') payload.unit_id = r!.u.id
     if (k === 'deal' && !v.sent_at) delete payload.sent_at
+    if (k === 'convertOption' && !v.sent_at) delete payload.sent_at
+    if (k === 'option' || k === 'waitlist') payload.unit_id = r!.u.id
+    if (
+      [
+        'cancelOption',
+        'extendOption',
+        'convertOption',
+        'waitlistDecision',
+        'discardNotification',
+      ].includes(k)
+    )
+      payload.id = id
+    if (k === 'prepareNotaryReminder') payload.id = a!.id
+    if (k === 'waitlist' && !v.agreed_price) delete payload.agreed_price
+    for (const name of [
+      'option_days',
+      'option_max_days',
+      'waitlist_offer_days',
+      'notary_reminder_days',
+      'duration_days',
+    ])
+      if (v[name]) payload[name] = Number(v[name])
     if (k === 'custom') {
       payload.entity_type = entity
       payload.values = Object.fromEntries(
@@ -525,12 +681,20 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                     />
                   )}
                   <small>La visibilité ne modifie aucune donnée.</small>
-                  {data.views.filter((v) => v.entity_type === page).map((v) => (
-                    <div className="listline" key={v.id}>
-                      <span>{v.name}</span>
-                      <button type="button" className="btn" onClick={() => open('archive', undefined, v.id, 'view')}>Archiver la vue</button>
-                    </div>
-                  ))}
+                  {data.views
+                    .filter((v) => v.entity_type === page)
+                    .map((v) => (
+                      <div className="listline" key={v.id}>
+                        <span>{v.name}</span>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => open('archive', undefined, v.id, 'view')}
+                        >
+                          Archiver la vue
+                        </button>
+                      </div>
+                    ))}
                 </>
               )}
               {k === 'import' && !preview && (

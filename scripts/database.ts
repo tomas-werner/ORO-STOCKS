@@ -72,7 +72,7 @@ export async function migrate() {
     const app = pg.escapeIdentifier(role)
     await c.query(`grant usage on schema public to ${app};
  grant select on tenants to ${app};
- grant select,insert,update on access_devices,users,projects,units,clients,notaries,deals,notary_acts,payments,encumbrances,custom_field_definitions,saved_views to ${app};
+ grant select,insert,update on access_devices,users,projects,units,clients,notaries,deals,notary_acts,payments,encumbrances,custom_field_definitions,saved_views,business_settings,reservation_options,waitlist_entries,prepared_notifications to ${app};
  grant select,insert on audit_logs to ${app};`)
     await c.query('commit')
   })

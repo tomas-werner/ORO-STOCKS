@@ -15,14 +15,16 @@
 | Comptes | Une seule méthode de connexion par adresse. Comptes inconnus et désactivés refusés |
 | Cloisonnement | Compte multi-société, requêtes inter-sociétés et notifications testés |
 | Actes | Ordre, validation unique, réception, références d’expédition, clôture, résiliation et réouverture du lot |
-| Retards | Seuil de 30 jours, dépassement, relance et arrêt du décompte à réception |
+| Retards | Seuil paramétrable (30 jours par défaut), dépassement, relance et arrêt du décompte à réception |
+| Options et liste d’attente | Option bloquante, expiration automatique, proposition au candidat suivant, acceptation/refus, conversion en dossier (tests/reservations.test.ts) |
+| Relances préparées | Préparation en lot des relances dues, dédoublonnage par cycle, journal, abandon motivé, aucun envoi externe |
 | PDF | Ticket de dépôt Cloudinary généré hors réseau, contrôle local de contenu, refus d’un fichier différent et d’un lien périmé |
 | Comptabilité | Séquestre, déblocage, double déblocage refusé, TVA et contrôle du prix |
 | Fichiers | Import CSV et XLSX, annulation d’un import en doublon, colonnes typées et archivées, export Excel relu et comparé |
 | Contrôle d’import | Le premier envoi laisse le stock inchangé. Les changements de projet ou de prix, les titres en double, le statut vendu et la confirmation manquante sont refusés. |
 | TF mère | Lignes d’un autre projet, statut vendu et modèle incomplet refusés. Contrôle du TF mère sur toutes les lignes CSV et XLSX puis confirmation et relecture des lots. |
 | Accès au site | Contrôle d’un serveur HTTPS local avec certificat temporaire, origine de retour, méthode unique, cookie anti-CSRF, HSTS et refus de lecture anonyme. |
-| Reprise chiffrée | Restauration de 14 tables, 745 lignes et 53 PDF fictifs. Extraction hors ligne vérifiée sans identifiants de services. Refus des pièces absentes ou altérées, de la mauvaise clé et d’une autre société. |
+| Reprise chiffrée | Restauration de 18 tables, 745 lignes et 53 PDF fictifs. Extraction hors ligne vérifiée sans identifiants de services. Refus des pièces absentes ou altérées, de la mauvaise clé et d’une autre société. |
 | Contrôle PostgreSQL | Démarrage refusé si le déclencheur des actes est désactivé, si l’accès aux lots est élargi ou si l’index anti-double vente omet les brouillons. |
 | Modèle de référence | Trois lots fictifs importés sur PostgreSQL temporaire, 146,82 m² et 1 450 000,00 DH. Zéros des titres préservés, SHA-256 journalisé et second import refusé. |
 | Contrôle du fichier | Rejet des identifiants Excel numériques, des lignes masquées, des dates et des formules. Un changement du fichier après le premier contrôle invalide la confirmation HTTPS. |

@@ -17,8 +17,32 @@ import {
   encumbrances,
   payments,
   logs,
+  businessSettings,
+  reservationOptions,
+  waitlistEntries,
+  preparedNotifications,
 } from '../../db/schema'
-import { allow, check, today, kinds, roles, scopes, types, stages, norm } from '../shared'
+import {
+  allow,
+  check,
+  today,
+  kinds,
+  roles,
+  scopes,
+  types,
+  stages,
+  norm,
+  unknownTemplateKeys,
+} from '../shared'
+import {
+  getSettings,
+  lockReservations,
+  prepareDueNotaryReminders,
+  prepareNotaryReminder,
+  promoteWaitlist,
+  sweepReservations,
+  unitFree,
+} from './reservations'
 import type { Tx, Actor } from './db'
 const id = z.uuid(),
   txt = z.string().trim().min(1).max(140),
@@ -180,6 +204,60 @@ const command = z.discriminatedUnion('action', [
     reason,
   }),
   z.object({
+    action: z.literal('businessSettings'),
+    option_days: z.int().min(1).max(90),
+    option_max_days: z.int().min(1).max(180),
+    waitlist_offer_days: z.int().min(1).max(30),
+    notary_reminder_days: z.int().min(1).max(180),
+    notary_reminder_subject: z.string().trim().min(3).max(200),
+    notary_reminder_template: z.string().trim().min(10).max(4000),
+  }),
+  z.object({
+    action: z.literal('option'),
+    unit_id: id,
+    client: txt,
+    phone: opt,
+    agreed_price: positive,
+    deposit_amount: amount.default('0.00'),
+    duration_days: z.int().min(1).max(180).optional(),
+  }),
+  z.object({ action: z.literal('cancelOption'), id, reason }),
+  z.object({
+    action: z.literal('extendOption'),
+    id,
+    duration_days: z.int().min(1).max(180),
+    reason,
+  }),
+  z.object({
+    action: z.literal('convertOption'),
+    id,
+    notary_id: id,
+    agreed_price: positive.optional(),
+    compromis_deadline: z
+      .union([z.iso.date(), z.literal('')])
+      .nullish()
+      .transform((v) => v || null),
+    sent_at: date.optional(),
+  }),
+  z.object({
+    action: z.literal('waitlist'),
+    unit_id: id,
+    client: txt,
+    phone: opt,
+    agreed_price: positive.optional(),
+    note: opt,
+  }),
+  z.object({
+    action: z.literal('waitlistDecision'),
+    id,
+    decision: z.enum(['ACCEPT', 'DECLINE', 'CANCEL']),
+    duration_days: z.int().min(1).max(180).optional(),
+    reason: z.string().trim().max(300).optional(),
+  }),
+  z.object({ action: z.literal('prepareNotaryReminders') }),
+  z.object({ action: z.literal('prepareNotaryReminder'), id }),
+  z.object({ action: z.literal('discardNotification'), id, reason }),
+  z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
     name: txt,
@@ -228,17 +306,30 @@ async function trace(
   reason: string,
   before: Record<string, unknown>,
   after: Record<string, unknown>,
+  action = 'CORRECTION',
 ) {
   await tx.insert(logs).values({
     tenant_id: actor.tenant_id,
     actor_id: actor.id,
-    action: 'CORRECTION',
+    action,
     entity,
     record_id,
     details: { reason, before, after },
   })
 }
-export async function execute(tx: Tx, actor: Actor, input: unknown) {
+export type CommandResult = {
+  id: string
+  field_key?: string
+  offered?: string | null
+  option_id?: string
+  expires_at?: string
+  created?: boolean
+  due?: number
+  prepared?: number
+  already?: number
+  threshold?: number
+}
+export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<CommandResult> {
   const x = command.parse(input)
   const { tenant_id, role } = actor
   const legal = () => allow(role, 'JURIDIQUE')
@@ -312,6 +403,35 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
     }
     case 'deal': {
       allow(role, 'JURIDIQUE', 'COMMERCIAL')
+      await sweepReservations(tx, tenant_id)
+      const [liveOption] = await tx
+        .select({ id: reservationOptions.id, expires_at: reservationOptions.expires_at })
+        .from(reservationOptions)
+        .where(
+          and(
+            eq(reservationOptions.tenant_id, tenant_id),
+            eq(reservationOptions.unit_id, x.unit_id),
+            eq(reservationOptions.status, 'ACTIVE'),
+          ),
+        )
+      check(
+        !liveOption,
+        'Lot sous option jusqu’au ' +
+          String(liveOption?.expires_at).slice(0, 10) +
+          ' : convertir l’option ou attendre son expiration',
+        409,
+      )
+      const [queued] = await tx
+        .select({ id: waitlistEntries.id })
+        .from(waitlistEntries)
+        .where(
+          and(
+            eq(waitlistEntries.tenant_id, tenant_id),
+            eq(waitlistEntries.unit_id, x.unit_id),
+            sql`${waitlistEntries.status} IN ('WAITING','OFFERED')`,
+          ),
+        )
+      check(!queued, 'Liste d’attente prioritaire sur ce lot', 409)
       const [client] = await tx
         .insert(clients)
         .values({ tenant_id, name: x.client, phone: x.phone })
@@ -530,9 +650,15 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .where(and(eq(units.id, x.id), eq(units.tenant_id, tenant_id)))
           .returning(),
       )
-      await trace(tx, actor, 'units', x.id, x.reason,
+      await trace(
+        tx,
+        actor,
+        'units',
+        x.id,
+        x.reason,
         { area: before.area, base_price: before.base_price },
-        { area: entry.area, base_price: entry.base_price })
+        { area: entry.area, base_price: entry.base_price },
+      )
       return { id: entry.id }
     }
     case 'correctDeal': {
@@ -549,7 +675,10 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
         .where(and(eq(payments.tenant_id, tenant_id), eq(payments.deal_id, x.id)))
       const total = paid.reduce((sum, m) => sum + Number(m.amount), 0)
       check(total <= Number(x.agreed_price), 'Le prix corrigé est inférieur aux paiements enregistrés')
-      check(Number(x.agreed_price) >= Number(before.penalty_retained), 'Prix inférieur à l’indemnité retenue')
+      check(
+        Number(x.agreed_price) >= Number(before.penalty_retained),
+        'Prix inférieur à l’indemnité retenue',
+      )
       const [clientBefore] = await tx
         .select()
         .from(clients)
@@ -566,9 +695,15 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .where(and(eq(deals.id, x.id), eq(deals.tenant_id, tenant_id)))
           .returning(),
       )
-      await trace(tx, actor, 'deals', x.id, x.reason,
+      await trace(
+        tx,
+        actor,
+        'deals',
+        x.id,
+        x.reason,
         { agreed_price: before.agreed_price, client: clientBefore?.name, phone: clientBefore?.phone },
-        { agreed_price: entry.agreed_price, client: x.client, phone: x.phone })
+        { agreed_price: entry.agreed_price, client: x.client, phone: x.phone },
+      )
       return { id: entry.id }
     }
     case 'correctPayment': {
@@ -587,9 +722,15 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .where(and(eq(payments.id, x.id), eq(payments.tenant_id, tenant_id)))
           .returning(),
       )
-      await trace(tx, actor, 'payments', x.id, x.reason,
+      await trace(
+        tx,
+        actor,
+        'payments',
+        x.id,
+        x.reason,
         { amount: before.amount, vat_amount: before.vat_amount },
-        { amount: entry.amount, vat_amount: entry.vat_amount })
+        { amount: entry.amount, vat_amount: entry.vat_amount },
+      )
       return { id: entry.id }
     }
     case 'archive': {
@@ -611,24 +752,359 @@ export async function execute(tx: Tx, actor: Actor, input: unknown) {
           .select({ id: deals.id })
           .from(deals)
           .innerJoin(units, and(eq(units.id, deals.unit_id), eq(units.tenant_id, tenant_id)))
-          .where(and(eq(deals.tenant_id, tenant_id), eq(units.project_id, x.id), sql`${deals.status} IN ('DRAFT','ACTIVE')`))
+          .where(
+            and(
+              eq(deals.tenant_id, tenant_id),
+              eq(units.project_id, x.id),
+              sql`${deals.status} IN ('DRAFT','ACTIVE')`,
+            ),
+          )
         check(!active.length, 'Projet avec dossiers en cours : archivage refusé', 409)
       }
       if (x.archived && x.entity === 'notary') {
         const active = await tx
           .select({ id: deals.id })
           .from(deals)
-          .where(and(eq(deals.tenant_id, tenant_id), eq(deals.notary_id, x.id), sql`${deals.status} IN ('DRAFT','ACTIVE')`))
+          .where(
+            and(
+              eq(deals.tenant_id, tenant_id),
+              eq(deals.notary_id, x.id),
+              sql`${deals.status} IN ('DRAFT','ACTIVE')`,
+            ),
+          )
         check(!active.length, 'Notaire avec dossiers en cours : archivage refusé', 409)
       }
       if (x.entity === 'project') {
-        const entry = changed(await tx.update(projects).set({ archived_at }).where(and(eq(projects.id, x.id), eq(projects.tenant_id, tenant_id))).returning())
+        const entry = changed(
+          await tx
+            .update(projects)
+            .set({ archived_at })
+            .where(and(eq(projects.id, x.id), eq(projects.tenant_id, tenant_id)))
+            .returning(),
+        )
         await trace(tx, actor, 'projects', x.id, x.reason, {}, { archived: x.archived })
         return { id: entry.id }
       }
-      const entry = changed(await tx.update(notaries).set({ archived_at }).where(and(eq(notaries.id, x.id), eq(notaries.tenant_id, tenant_id))).returning())
+      const entry = changed(
+        await tx
+          .update(notaries)
+          .set({ archived_at })
+          .where(and(eq(notaries.id, x.id), eq(notaries.tenant_id, tenant_id)))
+          .returning(),
+      )
       await trace(tx, actor, 'notaries', x.id, x.reason, {}, { archived: x.archived })
       return { id: entry.id }
+    }
+    case 'businessSettings': {
+      allow(role, 'DAF')
+      const { action, ...data } = x
+      check(data.option_max_days >= data.option_days, 'Durée maximale inférieure à la durée par défaut')
+      const unknown = [
+        ...unknownTemplateKeys(data.notary_reminder_subject),
+        ...unknownTemplateKeys(data.notary_reminder_template),
+      ]
+      check(!unknown.length, 'Variables inconnues dans le modèle : ' + [...new Set(unknown)].join(', '))
+      const entry = changed(
+        await tx
+          .insert(businessSettings)
+          .values({ tenant_id, ...data, updated_by: actor.id })
+          .onConflictDoUpdate({
+            target: businessSettings.tenant_id,
+            set: { ...data, updated_by: actor.id, updated_at: sql`now()` },
+          })
+          .returning(),
+      )
+      return { id: entry.id }
+    }
+    case 'option': {
+      allow(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+      const { settings } = await sweepReservations(tx, tenant_id)
+      const days = x.duration_days ?? settings.option_days
+      check(
+        days <= settings.option_max_days,
+        'Durée supérieure au maximum paramétré (' + settings.option_max_days + ' j)',
+      )
+      check(Number(x.deposit_amount) <= Number(x.agreed_price), 'Dépôt supérieur au prix convenu')
+      const { unit, free } = await unitFree(tx, tenant_id, x.unit_id)
+      check(unit, 'Lot introuvable', 409)
+      check(free, 'Lot indisponible : option, dossier ou statut en cours', 409)
+      const [queued] = await tx
+        .select({ id: waitlistEntries.id })
+        .from(waitlistEntries)
+        .where(
+          and(
+            eq(waitlistEntries.tenant_id, tenant_id),
+            eq(waitlistEntries.unit_id, x.unit_id),
+            sql`${waitlistEntries.status} IN ('WAITING','OFFERED')`,
+          ),
+        )
+      check(!queued, 'Liste d’attente prioritaire sur ce lot', 409)
+      const [client] = await tx
+        .insert(clients)
+        .values({ tenant_id, name: x.client, phone: x.phone })
+        .returning()
+      const now = new Date()
+      return changed(
+        await tx
+          .insert(reservationOptions)
+          .values({
+            tenant_id,
+            unit_id: x.unit_id,
+            client_id: client.id,
+            agreed_price: x.agreed_price,
+            deposit_amount: x.deposit_amount,
+            starts_at: now.toISOString(),
+            expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
+            created_by: actor.id,
+          })
+          .returning({ id: reservationOptions.id, expires_at: reservationOptions.expires_at }),
+      )
+    }
+    case 'cancelOption':
+    case 'extendOption': {
+      allow(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+      const { settings } = await sweepReservations(tx, tenant_id)
+      const [before] = await tx
+        .select()
+        .from(reservationOptions)
+        .where(and(eq(reservationOptions.id, x.id), eq(reservationOptions.tenant_id, tenant_id)))
+        .for('update')
+      check(before && before.status === 'ACTIVE', 'Option introuvable ou déjà décidée', 409)
+      if (x.action === 'cancelOption') {
+        const entry = changed(
+          await tx
+            .update(reservationOptions)
+            .set({
+              status: 'CANCELLED',
+              decided_at: sql`now()`,
+              cancel_reason: x.reason,
+              updated_at: sql`now()`,
+            })
+            .where(and(eq(reservationOptions.id, x.id), eq(reservationOptions.status, 'ACTIVE')))
+            .returning(),
+        )
+        await trace(
+          tx,
+          actor,
+          'reservation_options',
+          x.id,
+          x.reason,
+          { status: before.status, expires_at: before.expires_at },
+          { status: entry.status },
+          'OPTION_CANCELLED',
+        )
+        const offered = await promoteWaitlist(tx, tenant_id, before.unit_id, settings)
+        return { id: entry.id, offered: offered?.id ?? null }
+      }
+      const base = Math.max(Date.now(), Date.parse(before.expires_at))
+      const expires = new Date(base + x.duration_days * 86400000)
+      const totalDays = (expires.getTime() - Date.parse(before.starts_at)) / 86400000
+      check(
+        totalDays <= settings.option_max_days,
+        'Prolongation au-delà du maximum paramétré (' + settings.option_max_days + ' j)',
+      )
+      const entry = changed(
+        await tx
+          .update(reservationOptions)
+          .set({ expires_at: expires.toISOString(), updated_at: sql`now()` })
+          .where(and(eq(reservationOptions.id, x.id), eq(reservationOptions.status, 'ACTIVE')))
+          .returning(),
+      )
+      await trace(
+        tx,
+        actor,
+        'reservation_options',
+        x.id,
+        x.reason,
+        { expires_at: before.expires_at },
+        { expires_at: entry.expires_at },
+        'OPTION_EXTENDED',
+      )
+      return { id: entry.id, expires_at: entry.expires_at }
+    }
+    case 'convertOption': {
+      allow(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+      await sweepReservations(tx, tenant_id)
+      const [option] = await tx
+        .select()
+        .from(reservationOptions)
+        .where(and(eq(reservationOptions.id, x.id), eq(reservationOptions.tenant_id, tenant_id)))
+        .for('update')
+      check(option && option.status === 'ACTIVE', 'Option introuvable, expirée ou déjà décidée', 409)
+      if (x.sent_at) legal()
+      const [d] = await tx
+        .insert(deals)
+        .values({
+          tenant_id,
+          client_id: option.client_id,
+          unit_id: option.unit_id,
+          notary_id: x.notary_id,
+          agreed_price: x.agreed_price ?? option.agreed_price,
+          compromis_deadline: x.compromis_deadline,
+        })
+        .returning()
+      await tx
+        .update(reservationOptions)
+        .set({ status: 'CONVERTED', decided_at: sql`now()`, deal_id: d.id, updated_at: sql`now()` })
+        .where(eq(reservationOptions.id, option.id))
+      if (x.sent_at)
+        await tx
+          .insert(acts)
+          .values({ tenant_id, deal_id: d.id, act_type: 'COMPROMIS', sent_at: x.sent_at })
+      return { id: d.id, option_id: option.id }
+    }
+    case 'waitlist': {
+      allow(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+      await sweepReservations(tx, tenant_id)
+      const { unit, free } = await unitFree(tx, tenant_id, x.unit_id)
+      check(unit, 'Lot introuvable', 409)
+      const [queued] = await tx
+        .select({ id: waitlistEntries.id })
+        .from(waitlistEntries)
+        .where(
+          and(
+            eq(waitlistEntries.tenant_id, tenant_id),
+            eq(waitlistEntries.unit_id, x.unit_id),
+            sql`${waitlistEntries.status} IN ('WAITING','OFFERED')`,
+          ),
+        )
+      check(
+        !free || queued,
+        'Lot disponible : créer une option plutôt qu’une inscription en attente',
+        409,
+      )
+      const live = await tx
+        .select({ name: clients.name, phone: clients.phone })
+        .from(waitlistEntries)
+        .innerJoin(
+          clients,
+          and(eq(clients.tenant_id, tenant_id), eq(clients.id, waitlistEntries.client_id)),
+        )
+        .where(
+          and(
+            eq(waitlistEntries.tenant_id, tenant_id),
+            eq(waitlistEntries.unit_id, x.unit_id),
+            sql`${waitlistEntries.status} IN ('WAITING','OFFERED')`,
+          ),
+        )
+      check(
+        !live.some((c) => norm(c.name) === norm(x.client) || (x.phone && c.phone === x.phone)),
+        'Acquéreur déjà en liste d’attente sur ce lot',
+        409,
+      )
+      const [client] = await tx
+        .insert(clients)
+        .values({ tenant_id, name: x.client, phone: x.phone })
+        .returning()
+      return changed(
+        await tx
+          .insert(waitlistEntries)
+          .values({
+            tenant_id,
+            unit_id: x.unit_id,
+            client_id: client.id,
+            agreed_price: x.agreed_price ?? null,
+            note: x.note,
+            created_by: actor.id,
+          })
+          .returning({ id: waitlistEntries.id }),
+      )
+    }
+    case 'waitlistDecision': {
+      allow(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+      const { settings } = await sweepReservations(tx, tenant_id)
+      const [entry] = await tx
+        .select()
+        .from(waitlistEntries)
+        .where(and(eq(waitlistEntries.id, x.id), eq(waitlistEntries.tenant_id, tenant_id)))
+        .for('update')
+      check(entry, 'Inscription introuvable', 409)
+      if (x.decision === 'ACCEPT') {
+        check(entry.status === 'OFFERED', 'Seul un lot proposé peut être accepté', 409)
+        const days = x.duration_days ?? settings.option_days
+        check(
+          days <= settings.option_max_days,
+          'Durée supérieure au maximum paramétré (' + settings.option_max_days + ' j)',
+        )
+        const [unit] = await tx
+          .select()
+          .from(units)
+          .where(and(eq(units.tenant_id, tenant_id), eq(units.id, entry.unit_id)))
+        const now = new Date()
+        const [option] = await tx
+          .insert(reservationOptions)
+          .values({
+            tenant_id,
+            unit_id: entry.unit_id,
+            client_id: entry.client_id,
+            agreed_price: entry.agreed_price ?? unit.base_price,
+            starts_at: now.toISOString(),
+            expires_at: new Date(now.getTime() + days * 86400000).toISOString(),
+            created_by: actor.id,
+          })
+          .returning()
+        await tx
+          .update(waitlistEntries)
+          .set({
+            status: 'ACCEPTED',
+            decided_at: sql`now()`,
+            option_id: option.id,
+            updated_at: sql`now()`,
+          })
+          .where(eq(waitlistEntries.id, entry.id))
+        return { id: entry.id, option_id: option.id, expires_at: option.expires_at }
+      }
+      check(
+        x.decision === 'DECLINE'
+          ? entry.status === 'OFFERED'
+          : ['WAITING', 'OFFERED'].includes(entry.status),
+        'Inscription déjà décidée',
+        409,
+      )
+      const updated = changed(
+        await tx
+          .update(waitlistEntries)
+          .set({
+            status: x.decision === 'DECLINE' ? 'DECLINED' : 'CANCELLED',
+            decided_at: sql`now()`,
+            cancel_reason: x.reason || null,
+            updated_at: sql`now()`,
+          })
+          .where(eq(waitlistEntries.id, entry.id))
+          .returning(),
+      )
+      const offered =
+        entry.status === 'OFFERED' ? await promoteWaitlist(tx, tenant_id, entry.unit_id, settings) : null
+      return { id: updated.id, offered: offered?.id ?? null }
+    }
+    case 'prepareNotaryReminders': {
+      allow(role, 'JURIDIQUE', 'DAF')
+      return { id: '', ...(await prepareDueNotaryReminders(tx, actor)) }
+    }
+    case 'prepareNotaryReminder': {
+      allow(role, 'JURIDIQUE', 'DAF')
+      return prepareNotaryReminder(tx, actor, x.id)
+    }
+    case 'discardNotification': {
+      allow(role, 'JURIDIQUE', 'DAF')
+      return changed(
+        await tx
+          .update(preparedNotifications)
+          .set({
+            status: 'DISCARDED',
+            discarded_at: sql`now()`,
+            discarded_by: actor.id,
+            discard_reason: x.reason,
+          })
+          .where(
+            and(
+              eq(preparedNotifications.id, x.id),
+              eq(preparedNotifications.tenant_id, tenant_id),
+              eq(preparedNotifications.status, 'PREPARED'),
+            ),
+          )
+          .returning({ id: preparedNotifications.id }),
+      )
     }
     case 'view': {
       const { action, ...data } = x

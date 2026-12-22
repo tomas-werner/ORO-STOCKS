@@ -47,6 +47,91 @@ function FileButtons({ a }: { a: Act }) {
     </div>
   )
 }
+function SalesSection({ row: r }: { row: Row }) {
+  const { open, role, data, preview } = useApp()
+  const sales = !preview && can(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+  const option = data.options.find((o) => o.unit_id === r.u.id && o.status === 'ACTIVE')
+  const queue = data.waitlist.filter(
+    (w) => w.unit_id === r.u.id && (w.status === 'WAITING' || w.status === 'OFFERED'),
+  )
+  const free = stat(r.u) === 'AVAILABLE' && !option
+  if (!option && !queue.length && !sales) return null
+  return (
+    <section>
+      <h3>Option & liste d’attente</h3>
+      {option ? (
+        <>
+          <Pair title="Option en cours" value={option.client_name} />
+          <Pair title="Prix convenu" value={money(option.agreed_price)} />
+          {Number(option.deposit_amount) > 0 && (
+            <Pair title="Dépôt prévu" value={money(option.deposit_amount)} />
+          )}
+          <Pair title="Expiration automatique" value={dateFR(option.expires_at)} />
+          {sales && (
+            <div className="actions">
+              <button className="btn primary" onClick={() => open('convertOption', r, option.id)}>
+                Convertir en dossier
+              </button>
+              <button className="btn" onClick={() => open('extendOption', r, option.id)}>
+                Prolonger
+              </button>
+              <button className="btn danger" onClick={() => open('cancelOption', r, option.id)}>
+                Annuler l’option
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="notice">
+          {free
+            ? 'Aucune option en cours sur ce lot.'
+            : 'Lot engagé : les candidats peuvent s’inscrire en liste d’attente.'}
+        </p>
+      )}
+      {queue.map((w, i) => (
+        <div className="listline" key={w.id}>
+          <div>
+            <strong>
+              {i + 1}. {w.client_name}
+            </strong>
+            <small>
+              {label(w.status)}
+              {w.status === 'OFFERED' && w.offer_expires_at
+                ? ' · réponse avant le ' + dateFR(w.offer_expires_at)
+                : ''}
+              {w.agreed_price ? ' · ' + money(w.agreed_price) : ''}
+              {w.client_phone ? ' · ' + w.client_phone : ''}
+            </small>
+          </div>
+          {sales && (
+            <button
+              className="btn"
+              onClick={() =>
+                open('waitlistDecision', r, w.id, w.status === 'OFFERED' ? 'ACCEPT' : 'CANCEL')
+              }
+            >
+              Décision
+            </button>
+          )}
+        </div>
+      ))}
+      {sales && (
+        <div className="actions">
+          {free && !queue.length && (
+            <button className="btn primary" onClick={() => open('option', r)}>
+              <Plus /> Poser une option
+            </button>
+          )}
+          {(!free || queue.length > 0) && (
+            <button className="btn" onClick={() => open('waitlist', r)}>
+              <Plus /> Inscrire en liste d’attente
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
 export default function Detail({ row: r }: { row: Row }) {
   const { open, role, data, rows, preview, page } = useApp()
   const { d, a, u } = r,
@@ -130,6 +215,7 @@ export default function Detail({ row: r }: { row: Row }) {
               </button>
             )}
           </div>
+          <SalesSection row={r} />
           {extras('units', u)}
           {linked.length > 0 && (
             <section>
@@ -190,6 +276,31 @@ export default function Detail({ row: r }: { row: Row }) {
                     <Pair title="Réquisition ANCFCC" value={a.ancfcc_requisition_no} />
                   )}
                   {a.sha256_hash && <FileButtons a={a} />}
+                  {data.notifications
+                    .filter((n) => n.act_id === a.id)
+                    .map((n) => (
+                      <details key={n.id} className="notice">
+                        <summary>
+                          Relance {label(n.status).toLowerCase()} · {dateFR(n.prepared_at)} ·{' '}
+                          {n.recipient_email || 'e-mail notaire manquant'}
+                        </summary>
+                        <p>
+                          <strong>{n.subject}</strong>
+                        </p>
+                        <p style={{ whiteSpace: 'pre-wrap' }}>{n.body}</p>
+                        <small>
+                          Préparée et journalisée uniquement : aucun envoi externe.
+                          {n.discard_reason ? ' Motif d’abandon : ' + n.discard_reason : ''}
+                        </small>
+                        {!preview && n.status === 'PREPARED' && can(role, 'JURIDIQUE', 'DAF') && (
+                          <div className="actions">
+                            <button className="btn" onClick={() => open('discardNotification', r, n.id)}>
+                              Abandonner
+                            </button>
+                          </div>
+                        )}
+                      </details>
+                    ))}
                   {!preview && pending && a.id === current?.id && (
                     <div className="actions">
                       {legal && (
@@ -202,6 +313,12 @@ export default function Detail({ row: r }: { row: Row }) {
                             <button className="btn" onClick={() => open('remind', r)}>
                               <Send />
                               Tracer une relance
+                            </button>
+                          )}
+                          {!a.received_at && (
+                            <button className="btn" onClick={() => open('prepareNotaryReminder', r)}>
+                              <Send />
+                              Préparer la relance
                             </button>
                           )}
                           {!a.sha256_hash && (
@@ -320,6 +437,7 @@ export default function Detail({ row: r }: { row: Row }) {
               )}
             </section>
           )}
+          <SalesSection row={r} />
           {extras('deals', d)}
         </>
       )}

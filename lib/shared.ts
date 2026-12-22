@@ -52,6 +52,20 @@ export const labels: Record<string, string> = {
   BOOLEAN: 'Oui / Non',
   SELECT: 'Liste',
   reserved: 'Réservé',
+  ACTIVE_OPTION: 'Option en cours',
+  CONVERTED: 'Convertie en dossier',
+  EXPIRED: 'Expirée',
+  WAITING: 'En attente',
+  OFFERED: 'Lot proposé',
+  ACCEPTED: 'Acceptée',
+  DECLINED: 'Refusée',
+  PREPARED: 'Préparée',
+  DISCARDED: 'Abandonnée',
+  NOTARY_REMINDER: 'Relance notaire',
+  reservation_options: 'Options',
+  waitlist_entries: 'Liste d’attente',
+  prepared_notifications: 'Relances préparées',
+  business_settings: 'Règles de vente',
   pending: 'En signature',
   waiting: 'Non reçu',
   received: 'Reçu',
@@ -83,6 +97,7 @@ export function receipt(
     sent_at: string
   },
   day = today(),
+  reminderDays = 30,
 ) {
   const age = Math.max(
     0,
@@ -91,7 +106,7 @@ export function receipt(
   return {
     state: a.received_at ? 'received' : a.signed_at ? 'waiting' : 'pending',
     age: a.received_at ? 0 : age,
-    late: !a.received_at && age > 30,
+    late: !a.received_at && age > reminderDays,
   }
 }
 export const asCents = (n: string | number) => Math.round(Number(n) * 100)
@@ -101,3 +116,28 @@ export const norm = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
+
+// Règles de vente paramétrables par société (lot 2). Ces valeurs par défaut
+// sont des réglages de départ modifiables dans les paramètres, pas des
+// règles légales : les durées réelles relèvent de la politique commerciale
+// et, pour les relances, de la relation avec l'étude notariale.
+export const defaultSettings = {
+  option_days: 7,
+  option_max_days: 30,
+  waitlist_offer_days: 3,
+  notary_reminder_days: 30,
+  notary_reminder_subject: 'Relance — {acte} du lot {lot} ({projet})',
+  notary_reminder_template:
+    'Bonjour {notaire},\n\nNous revenons vers vous au sujet de l’acte « {acte} » du lot {lot} ({projet}), acquéreur {acquereur}, transmis le {envoi} et en attente depuis {jours} jours.\nPourriez-vous nous indiquer son avancement et la date de retour prévue ?\n\nMerci par avance.',
+}
+export const templateKeys = ['notaire', 'lot', 'projet', 'acte', 'acquereur', 'envoi', 'jours'] as const
+export function renderTemplate(template: string, values: Record<string, string | number>) {
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) =>
+    key in values ? String(values[key]) : whole,
+  )
+}
+export function unknownTemplateKeys(template: string) {
+  return [...template.matchAll(/\{(\w+)\}/g)]
+    .map((m) => m[1])
+    .filter((k) => !(templateKeys as readonly string[]).includes(k))
+}

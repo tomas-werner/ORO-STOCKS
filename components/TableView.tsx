@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import { useApp, downloadBlob } from './context'
 import { useMediaQuery } from './use-media-query'
-import { steps, Financial } from './Home'
+import { stepsFor, Financial } from './Home'
 import { columns, display, stat, type Grid, type Row, type Column } from '../lib/model'
 import { norm, label, money, fmt } from '../lib/shared'
 function Cell({ r, c }: { r: Row; c: Column }) {
@@ -183,7 +183,7 @@ export default function TableView({ grid }: { grid: Grid }) {
         <div className="chips">
           {[
             { key: 'all', title: 'Tous' },
-            ...steps,
+            ...stepsFor(data.settings.notary_reminder_days),
             { key: 'DRAFT', title: 'Brouillons' },
             { key: 'CANCELLED', title: 'Résiliés' },
           ].map(({ key, title }) => (

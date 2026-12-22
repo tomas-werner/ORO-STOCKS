@@ -14,7 +14,11 @@ import {
   encumbrances,
   devices,
   users,
+  reservationOptions,
+  waitlistEntries,
+  preparedNotifications,
 } from '../../db/schema'
+import { sweepReservations } from './reservations'
 import type { Tx, Actor } from './db'
 import { can, today } from '../shared'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
@@ -23,6 +27,9 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     commercial = role === 'COMMERCIAL',
     admin = role === 'ADMIN',
     vault = can(role, 'DAF', 'JURIDIQUE')
+  // Expiration automatique des options/propositions et promotion de la
+  // liste d'attente, dans la même transaction que la lecture.
+  const { settings } = await sweepReservations(tx, t)
   const projectList = await tx
     .select()
     .from(projects)
@@ -33,9 +40,27 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     .select({ id: deals.unit_id })
     .from(deals)
     .where(and(eq(deals.tenant_id, t), inArray(deals.status, ['DRAFT', 'ACTIVE'])))
-  const busy = new Set(holders.map((h) => h.id))
+  const optionHolders = await tx
+    .select({ id: reservationOptions.unit_id })
+    .from(reservationOptions)
+    .where(and(eq(reservationOptions.tenant_id, t), eq(reservationOptions.status, 'ACTIVE')))
+  const waitlistHolders = await tx
+    .select({ id: waitlistEntries.unit_id })
+    .from(waitlistEntries)
+    .where(
+      and(eq(waitlistEntries.tenant_id, t), sql`${waitlistEntries.status} IN ('WAITING','OFFERED')`),
+    )
+  const busy = new Set([...holders, ...optionHolders].map((h) => h.id))
+  const salesPipeline = new Set([...optionHolders, ...waitlistHolders].map((h) => h.id))
+  const dealBusy = new Set(holders.map((h) => h.id))
+  // Le commercial voit les lots disponibles et ceux de son pipeline de vente
+  // (option ou liste d'attente en cours), mais pas les lots engagés dans un
+  // dossier ; prix et statut seuls, sans colonnes personnalisées.
   const unitList = source
-    .filter((u) => !commercial || (u.status === 'AVAILABLE' && !busy.has(u.id)))
+    .filter(
+      (u) =>
+        !commercial || (u.status === 'AVAILABLE' && (!dealBusy.has(u.id) || salesPipeline.has(u.id))),
+    )
     .map((u) => ({
       ...u,
       reserved: u.status === 'AVAILABLE' && busy.has(u.id),
@@ -136,6 +161,66 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           )
           .orderBy(desc(devices.approved_at))
       : [],
+    settings,
+    options: can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      ? await tx
+          .select({
+            id: reservationOptions.id,
+            unit_id: reservationOptions.unit_id,
+            client_id: reservationOptions.client_id,
+            client_name: clients.name,
+            client_phone: clients.phone,
+            status: reservationOptions.status,
+            agreed_price: reservationOptions.agreed_price,
+            deposit_amount: reservationOptions.deposit_amount,
+            starts_at: reservationOptions.starts_at,
+            expires_at: reservationOptions.expires_at,
+            decided_at: reservationOptions.decided_at,
+            cancel_reason: reservationOptions.cancel_reason,
+            deal_id: reservationOptions.deal_id,
+            created_at: reservationOptions.created_at,
+          })
+          .from(reservationOptions)
+          .innerJoin(
+            clients,
+            and(eq(clients.tenant_id, t), eq(clients.id, reservationOptions.client_id)),
+          )
+          .where(eq(reservationOptions.tenant_id, t))
+          .orderBy(desc(reservationOptions.created_at))
+          .limit(500)
+      : [],
+    waitlist: can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      ? await tx
+          .select({
+            id: waitlistEntries.id,
+            unit_id: waitlistEntries.unit_id,
+            client_id: waitlistEntries.client_id,
+            client_name: clients.name,
+            client_phone: clients.phone,
+            status: waitlistEntries.status,
+            agreed_price: waitlistEntries.agreed_price,
+            note: waitlistEntries.note,
+            offered_at: waitlistEntries.offered_at,
+            offer_expires_at: waitlistEntries.offer_expires_at,
+            decided_at: waitlistEntries.decided_at,
+            cancel_reason: waitlistEntries.cancel_reason,
+            option_id: waitlistEntries.option_id,
+            created_at: waitlistEntries.created_at,
+          })
+          .from(waitlistEntries)
+          .innerJoin(clients, and(eq(clients.tenant_id, t), eq(clients.id, waitlistEntries.client_id)))
+          .where(eq(waitlistEntries.tenant_id, t))
+          .orderBy(asc(waitlistEntries.created_at), asc(waitlistEntries.id))
+          .limit(500)
+      : [],
+    notifications: can(role, 'DAF', 'JURIDIQUE')
+      ? await tx
+          .select()
+          .from(preparedNotifications)
+          .where(eq(preparedNotifications.tenant_id, t))
+          .orderBy(desc(preparedNotifications.prepared_at))
+          .limit(200)
+      : [],
     accessMode: mode(),
     audit,
     integrations: admin
@@ -146,6 +231,9 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
             process.env.CLOUDINARY_API_KEY &&
             process.env.CLOUDINARY_API_SECRET
           ),
+          // Présence d'un fournisseur déclaré, sans secret. Lot 2 : les
+          // relances restent préparées et journalisées, jamais envoyées.
+          notifications: !!process.env.NOTIFICATION_PROVIDER,
         }
       : null,
   }
