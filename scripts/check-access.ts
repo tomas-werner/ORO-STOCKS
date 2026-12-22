@@ -1,3 +1,4 @@
+import { checkSite } from './site'
 // Recette isolée. Le client valide le certificat du mandataire HTTPS local.
 import { createServer as httpsServer, request as secureRequest } from 'node:https'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -66,7 +67,10 @@ async function tlsProxy() {
             },
           },
           (r) => {
-            res.writeHead(r.statusCode || 502, r.headers)
+            res.writeHead(r.statusCode || 502, {
+              ...r.headers,
+              'strict-transport-security': 'max-age=86400',
+            })
             r.pipe(res)
           },
         )
@@ -102,66 +106,74 @@ const p = spawn(
 )
 function client() {
   const cookies = new Map<string, string>()
-  const send = (path: string, data?: Record<string, unknown>, form = false) =>
-    new Promise<any>((resolve, reject) => {
-      const body = data
-        ? form
-          ? new URLSearchParams(data as Record<string, string>).toString()
-          : JSON.stringify(data)
-        : undefined
-      const req = secureRequest(
-        {
-          hostname: '127.0.0.1',
-          port: proxy.port,
-          ca: proxy.cert,
-          servername: host,
-          rejectUnauthorized: true,
-          agent: false,
-          path: '/api/' + path,
-          method: data ? 'POST' : 'GET',
-          headers: {
-            host,
-            origin,
-            'X-Requested-With': 'ORO STOCKS',
-            'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json',
-            cookie: Array.from(cookies)
-              .map(([k, v]) => k + '=' + v)
-              .join('; '),
+  const send = (path: string, data?: Record<string, unknown> | FormData, form = false) =>
+    (async () => {
+      const payload = data instanceof FormData ? new Response(data) : null
+      const binary = payload ? Buffer.from(await payload.arrayBuffer()) : undefined
+      return new Promise<any>((resolve, reject) => {
+        const body =
+          binary ??
+          (data
+            ? form
+              ? new URLSearchParams(data as Record<string, string>).toString()
+              : JSON.stringify(data)
+            : undefined)
+        const req = secureRequest(
+          {
+            hostname: '127.0.0.1',
+            port: proxy.port,
+            ca: proxy.cert,
+            servername: host,
+            rejectUnauthorized: true,
+            agent: false,
+            path: '/api/' + path,
+            method: data ? 'POST' : 'GET',
+            headers: {
+              host,
+              origin,
+              'X-Requested-With': 'ORO STOCKS',
+              'Content-Type':
+                payload?.headers.get('content-type') ||
+                (form ? 'application/x-www-form-urlencoded' : 'application/json'),
+              cookie: Array.from(cookies)
+                .map(([k, v]) => k + '=' + v)
+                .join('; '),
+            },
           },
-        },
-        (r) => {
-          if (!('encrypted' in r.socket && r.socket.encrypted)) {
-            reject(Error('HTTPS absent'))
-            return
-          }
-          for (const c of r.headers['set-cookie'] || []) {
-            if (
-              (c.includes('session-token=') || c.startsWith('__Host-oro-browser=')) &&
-              !['secure', 'httponly', 'samesite=lax'].every((v) =>
-                c.toLowerCase().split(/;\s*/).includes(v),
-              )
-            ) {
-              reject(Error('Attribut de cookie manquant'))
+          (r) => {
+            if (!('encrypted' in r.socket && r.socket.encrypted)) {
+              reject(Error('HTTPS absent'))
               return
             }
-            const [k, v] = c.split(';')[0].split('=')
-            if (v) cookies.set(k, v)
-            else cookies.delete(k)
-          }
-          let raw = ''
-          r.on('data', (x) => (raw += x))
-          r.on('end', () => {
-            try {
-              resolve([r.statusCode, JSON.parse(raw)])
-            } catch {
-              reject(Error(path + ' unexpected ' + r.statusCode))
+            for (const c of r.headers['set-cookie'] || []) {
+              if (
+                (c.includes('session-token=') || c.startsWith('__Host-oro-browser=')) &&
+                !['secure', 'httponly', 'samesite=lax'].every((v) =>
+                  c.toLowerCase().split(/;\s*/).includes(v),
+                )
+              ) {
+                reject(Error('Attribut de cookie manquant'))
+                return
+              }
+              const [k, v] = c.split(';')[0].split('=')
+              if (v) cookies.set(k, v)
+              else cookies.delete(k)
             }
-          })
-        },
-      )
-      req.on('error', reject)
-      req.end(body)
-    })
+            let raw = ''
+            r.on('data', (x) => (raw += x))
+            r.on('end', () => {
+              try {
+                resolve([r.statusCode, JSON.parse(raw)])
+              } catch {
+                reject(Error(path + ' unexpected ' + r.statusCode))
+              }
+            })
+          },
+        )
+        req.on('error', reject)
+        req.end(body)
+      })
+    })()
   async function login(email: string) {
     const [, csrf] = await send('auth/csrf')
     const [status, value] = await send(
@@ -188,6 +200,8 @@ try {
     }
   }
   assert.ok(ready)
+  await checkSite(origin, proxy)
+  console.log('OK site HTTPS, cookie sécurisé, URL de connexion et refus anonyme')
   const [providerStatus, providers] = await a.send('auth/providers')
   assert.equal(providerStatus, 200)
   assert.deepEqual(Object.keys(providers), ['oro'])
@@ -282,6 +296,36 @@ try {
   )
   assert.equal((await b.send('data'))[1].units.length, 1)
   console.log('OK cinq rôles, liste privée, contrôle de disponibilité et refus du titre en double')
+  const template = await readFile('public/modele-lots-valide.csv', 'utf8')
+  const prepare = (contents: string, confirmation?: string) => {
+    const f = new FormData()
+    f.set('project', project.id)
+    f.set('file', new File([contents], 'stock.csv'))
+    if (confirmation) {
+      f.set('confirmation', confirmation)
+      f.set('availableConfirmed', 'on')
+    }
+    return legal.send('import', f)
+  }
+  const lines =
+    template +
+    'P-02;A/003;Parking;18;85000;Disponible;TEST/001\nP-03;A/004;Parking;14;75000;Disponible;test / 001'
+  assert.equal((await prepare(lines.replace('test / 001', 'TEST/002')))[0], 409)
+  assert.equal(
+    (await prepare(lines.replace('availability', 'statut').replace('Disponible', 'Vendu')))[0],
+    400,
+  )
+  assert.equal(
+    (await prepare('lot_code;tf_individuel;kind;area;base_price\nP-02;A/003;Parking;18;85000'))[0],
+    422,
+  )
+  const [readyCode, report] = await prepare(lines)
+  assert.equal(readyCode, 200)
+  assert.equal(report.total, '160 000,00')
+  assert.equal((await a.send('data'))[1].units.length, 1)
+  assert.equal((await prepare(lines, report.confirmation))[0], 200)
+  assert.equal((await a.send('data'))[1].units.length, 3)
+  console.log('OK import HTTPS, TF mère, disponibilité, contrôle sans écriture et confirmation')
   const [, csrf] = await b.send('auth/csrf')
   await b.send(
     'auth/signout',

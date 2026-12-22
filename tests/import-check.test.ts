@@ -1,3 +1,5 @@
+import ExcelJS from 'exceljs'
+import { inspectStock } from '../lib/server/stock-check'
 import { demoAccount } from '../lib/server/db'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -79,4 +81,76 @@ test('Import HTTP avec vérification et confirmation signée', async (t) => {
     assert.equal((await data()).units.length, 1)
     assert.equal((await submit(row, undefined, q)).status, 409)
   })
+})
+
+test('Import partagé : titre mère, titre individuel et disponibilité obligatoires', async () => {
+  const saved = { ...process.env }
+  try {
+    Object.assign(process.env, {
+      PS_DEMO: '0',
+      NEXTAUTH_URL: 'https://test.example.org',
+      DATABASE_URL: 'postgresql://localhost/unused',
+      AUTH_SECRET: randomBytes(48).toString('hex'),
+    })
+    const id = randomUUID()
+    const headers = 'lot_code;tf_individuel;kind;area;base_price;availability;tf_mere'
+    const input = (str: string, columns = headers) =>
+      parseUnits(new File([columns + '\n' + str], 'essai.csv'), id)
+    await assert.rejects(parseUnits(csv(row), id), /TF mère/)
+    await assert.rejects(input(row + ';   '), /TF mère absent/)
+    await assert.rejects(
+      input(
+        row + ';01/02',
+        headers.replace('availability', 'statut').replace('tf_mere', 'disponibilité'),
+      ),
+      /En-têtes/,
+    )
+    await assert.rejects(input(row + ';01/02', headers.replace('availability;', '')), /disponibilité/)
+    await assert.rejects(input(row + ';01/02', headers.replace('tf_individuel;', '')), /TF individuel/)
+    const [record] = await input(
+      row + ';01/02',
+      headers.replace('tf_mere', 'TF mère').replace('availability', 'Disponibilité'),
+    )
+    assert.equal(record.sourceTitle, '01/02')
+  } finally {
+    process.env = saved
+  }
+})
+
+test('Classeur Excel : le TF mère de chaque ligne doit correspondre au projet, même après un premier contrôle', async (t) => {
+  const db = await temporaryDatabase()
+  t.after(db.stop)
+  const email = 'approbation@example.org'
+  await ownerTx((tx) => initCompany(tx, 'Agence de test', email))
+  const who = await demoAccount(email)
+  process.env.AUTH_SECRET = randomBytes(48).toString('hex')
+  const project = await scoped(who, (tx, user) =>
+    execute(tx, user, { action: 'project', tf_mere: '012/03', city: 'Fès', name: 'Test de titre' }),
+  )
+  const parse = async (second: string) => {
+    const book = new ExcelJS.Workbook()
+    const sheet = book.addWorksheet('Lots')
+    sheet.addRows([
+      ['Lot', 'Titre foncier', 'Type', 'Surface', 'Prix de base', 'Statut', 'TF mère'],
+      ['P1', '256/03', 'Parking', 15, 50000, 'Disponible', '012/03'],
+      ['P2', '257/03', 'Parking', 14, 55000, 'Disponible', second],
+    ])
+    return parseUnits(
+      new File([new Uint8Array(await book.xlsx.writeBuffer())], 'stock.xlsx'),
+      project.id,
+    )
+  }
+  const valid = await parse('012 / 03')
+  const wrong = await parse('12/03')
+  const inspect = (rows: typeof valid, confirmation: string | null = null) =>
+    scoped(who, (tx, user) => inspectStock(tx, user, rows, confirmation))
+  await assert.rejects(inspect(wrong), /Ligne 3/)
+  const report = await inspect(valid)
+  assert.ok('confirmation' in report)
+  assert.equal(report.total, '105 000,00')
+  await assert.rejects(inspect(valid, '123'), /Contrôle expiré/)
+  await assert.rejects(inspect(wrong, report.confirmation), /TF mère/)
+  assert.equal((await scoped(who, snapshot)).units.length, 0)
+  await inspect(valid, report.confirmation)
+  assert.equal((await scoped(who, snapshot)).units.length, 2)
 })

@@ -309,7 +309,10 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'import':
       list.push(projectInput)
       note =
-        'CSV ou première feuille XLSX · 2 000 lots, 5 Mo maximum. Importez uniquement des lots disponibles avec titre individuel et prix positif. Les ventes et compromis restent hors de cet import.'
+        'CSV ou première feuille XLSX · 2 000 lots, 5 Mo maximum. Excluez les ventes et compromis. ' +
+        (data.accessMode === 'device'
+          ? 'Chaque ligne doit indiquer le TF mère du projet, le titre individuel, un prix positif et le statut Disponible.'
+          : 'Importez uniquement des lots disponibles avec titre individuel et prix positif.')
       break
     case 'upload':
       note =
@@ -490,7 +493,11 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                 </>
               )}
               {k === 'import' && (
-                <a href="/modele-lots.csv" className="link" download>
+                <a
+                  href={data.accessMode === 'device' ? '/modele-lots-valide.csv' : '/modele-lots.csv'}
+                  className="link"
+                  download
+                >
                   Télécharger le modèle CSV
                 </a>
               )}

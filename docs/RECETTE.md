@@ -1,6 +1,6 @@
 # Recette technique du 22 décembre 2026
 
-**Résultat local** — 39 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
+**Résultat local** — 41 tests réussis, aucune erreur et aucun test ignoré sur l’exécution de référence. Node.js 24.24.0, PostgreSQL 17.12 éphémère, Next.js 16.5.3 et TypeScript 5.9.3 sous Linux. Les tests sont rejouables via `npm run verify`. Ils réinitialisent exclusivement des bases temporaires. Le [journal de contrôle](verification.txt) contient les résultats et les routes compilées.
 
 | Scénario | Résultat observé |
 | --- | --- |
@@ -20,6 +20,8 @@
 | Comptabilité | Séquestre, déblocage, double déblocage refusé, TVA et contrôle du prix |
 | Fichiers | Import CSV et XLSX, annulation d’un import en doublon, colonnes typées et archivées, export Excel relu et comparé |
 | Contrôle d’import | Le premier envoi laisse le stock inchangé. Les changements de projet ou de prix, les titres en double, le statut vendu et la confirmation manquante sont refusés. |
+| TF mère | Lignes d’un autre projet, statut vendu et modèle incomplet refusés. Contrôle du TF mère sur toutes les lignes CSV et XLSX puis confirmation et relecture des lots. |
+| Accès au site | Contrôle d’un serveur HTTPS local avec certificat temporaire, origine de retour, méthode unique, cookie anti-CSRF, HSTS et refus de lecture anonyme. |
 | Volume, essai complémentaire | Contrôle de 2 000 lots fictifs, confirmation, export XLSX et relecture de 1 900 001 000 DH. Le fichier de 2 001 lots est rejeté. |
 | Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
 | Production | Contrôles de séparation des secrets, adresses PostgreSQL, HTTPS, préparation isolée et refus du droit de suppression |

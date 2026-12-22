@@ -8,6 +8,7 @@ import { dataRows, columns, display } from '../model'
 import { snapshot } from './read'
 import type { Tx, Actor } from './db'
 import { unitInput } from './actions'
+import { mode } from './mode'
 import { noStore } from './http'
 async function sizeCheck(b: Buffer) {
   return new Promise<void>((ok, fail) => {
@@ -69,6 +70,9 @@ export async function parseUnits(file: File, project: string) {
     lot: 'lot_code',
     type: 'kind',
     'titre foncier': 'tf_individuel',
+    'tf individuel': 'tf_individuel',
+    'tf mere': 'tf_mere',
+    'titre foncier mere': 'tf_mere',
     surface: 'area',
     'surface (m²)': 'area',
     'prix de base': 'base_price',
@@ -81,13 +85,28 @@ export async function parseUnits(file: File, project: string) {
     new Set(keys).size === keys.length &&
       ['lot_code', 'kind', 'area', 'base_price'].every((k) => keys.includes(k)) &&
       keys.every((k) =>
-        ['lot_code', 'tf_individuel', 'kind', 'area', 'base_price', 'availability'].includes(k),
+        ['lot_code', 'tf_individuel', 'kind', 'area', 'base_price', 'availability', 'tf_mere'].includes(
+          k,
+        ),
       ),
-    'En-têtes attendus : lot_code, tf_individuel, kind, area, base_price',
+    'En-têtes du modèle : lot_code, tf_individuel, kind, area, base_price, availability, tf_mere',
   )
+  if (mode() === 'device') {
+    check(
+      ['tf_mere', 'tf_individuel', 'availability'].every((k) => keys.includes(k)),
+      'Le fichier du site partagé doit préciser le TF mère, le TF individuel et la disponibilité.',
+      422,
+    )
+  }
   return rows.map((row, i) => {
     check(row.length <= keys.length, 'Cellule sans en-tête à la ligne ' + (i + 2))
     const values = Object.fromEntries(keys.map((k, j) => [k, row[j]?.trim()]))
+    if (keys.includes('tf_mere'))
+      check(
+        values.tf_mere && values.tf_mere.length <= 140,
+        'TF mère absent ou invalide à la ligne ' + (i + 2),
+        422,
+      )
     if (keys.includes('availability'))
       check(
         ['disponible', 'available'].includes(norm(values.availability || '')),
@@ -102,12 +121,14 @@ export async function parseUnits(file: File, project: string) {
         ' incorrecte, champ ' +
         (u.error?.issues[0]?.path[0]?.toString() || 'inconnu'),
     )
-    return u.data
+    return { ...u.data, sourceTitle: values.tf_mere }
   })
 }
 export async function importUnits(tx: Tx, user: Actor, rows: Awaited<ReturnType<typeof parseUnits>>) {
   allow(user.role, 'JURIDIQUE')
-  await tx.insert(units).values(rows.map((r) => ({ ...r, tenant_id: user.tenant_id })))
+  await tx
+    .insert(units)
+    .values(rows.map(({ sourceTitle, ...r }) => ({ ...r, tenant_id: user.tenant_id })))
   return { count: rows.length }
 }
 export function csv(rows: (number | string)[][]) {

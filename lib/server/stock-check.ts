@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { and, eq, inArray, or } from 'drizzle-orm'
 import { projects, units } from '../../db/schema'
 import { allow, check, asCents } from '../shared'
@@ -15,12 +15,23 @@ export async function inspectStock(tx: Tx, user: Actor, rows: Batch, confirmatio
     .where(and(eq(projects.tenant_id, user.tenant_id), eq(projects.id, project)))
     .for('share')
   check(p, 'Projet inconnu pour cette société', 404)
+  const canonical = (s: string) =>
+    s
+      .trim()
+      .replace(/\s*\/\s*/g, '/')
+      .toUpperCase()
   const codes = new Map<string, number>(),
     titles = new Map<string, number>()
   let cents = 0n,
     area = 0n
   for (const [index, u] of rows.entries()) {
     const line = index + 2
+    if (u.sourceTitle !== undefined)
+      check(
+        canonical(u.sourceTitle) === canonical(p.tf_mere),
+        'Ligne ' + line + ' : le TF mère ne correspond pas au projet sélectionné. Aucun lot ajouté.',
+        409,
+      )
     check(!codes.has(u.lot_code), 'Lot répété aux lignes ' + codes.get(u.lot_code) + ' et ' + line, 409)
     codes.set(u.lot_code, line)
     check(u.tf_individuel, 'Titre foncier manquant à la ligne ' + line)
@@ -71,9 +82,14 @@ export async function inspectStock(tx: Tx, user: Actor, rows: Batch, confirmatio
       confirmation: end + '.' + sign(end),
     }
   }
-  const end = Number(confirmation.split('.')[0])
+  const [stamp, proof] = confirmation.split('.')
+  const end = Number(stamp)
   check(
-    Number.isSafeInteger(end) && end > now && end <= now + 600 && confirmation === end + '.' + sign(end),
+    /^[0-9]{10}\.[a-f0-9]{64}$/.test(confirmation) &&
+      Number.isSafeInteger(end) &&
+      end > now &&
+      end <= now + 600 &&
+      timingSafeEqual(Buffer.from(proof, 'hex'), Buffer.from(sign(end), 'hex')),
     'Contrôle expiré ou données modifiées. Recommencez le contrôle.',
     409,
   )

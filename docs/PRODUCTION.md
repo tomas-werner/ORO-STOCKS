@@ -1,4 +1,4 @@
-# ORO STOCKS 1.0.5 · Ouverture du site partagé
+# ORO STOCKS 1.0.6 · Ouverture du site partagé
 
 Le site partagé demande un navigateur approuvé pour chaque couple adresse et société. Le lanceur Linux de recette et ses comptes fictifs restent séparés. Les quatre migrations existantes sont conservées et vérifiées par empreinte. Les anciens champs d’identité de la base restent en place pour préserver l’historique. Aucune connexion par fournisseur externe n’est proposée.
 
@@ -40,6 +40,10 @@ Les modèles de [service Linux](../deploy/oro-stocks.service) et de [mandataire 
 
 Valider le service avec `systemd-analyze verify` et la configuration serveur avec `nginx -t` avant activation. Vérifier le domaine, la chaîne de certificats et les cookies dans les navigateurs réellement utilisés. Conserver le port Next.js hors réseau public. Le lancement manuel et le service utilisent le même port, donc arrêter le lancement manuel avant d’activer le service.
 
+### Vérification du site en service
+
+Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la racine du serveur en tant que propriétaire du fichier `.env.runtime`. Le serveur doit résoudre le nom du site et pouvoir joindre son adresse HTTPS. Cette commande effectue uniquement des lectures sans authentification. Elle vérifie la chaîne de certification et le nom de domaine, la page d’accueil ORO STOCKS, les en-têtes HSTS et nosniff, la méthode de connexion par adresse, son URL de retour, le cookie anti-CSRF et le refus HTTP 401 sans mise en cache sur `/api/data`. Une erreur provoque un code de sortie non nul. Contrôler aussi le site depuis le poste d’un utilisateur et réaliser l’essai du PDF après connexion.
+
 ## 4. Autoriser les premiers appareils
 
 1. Saisir l’adresse administrateur sur le site. Copier le code de ce navigateur.
@@ -51,7 +55,7 @@ Valider le service avec `systemd-analyze verify` et la configuration serveur ave
 
 - Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
 - Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
-- Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
+- Utiliser le [modèle à sept colonnes](../public/modele-lots-valide.csv). Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
 - Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
 - Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
 
