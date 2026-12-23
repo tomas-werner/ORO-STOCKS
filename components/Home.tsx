@@ -267,7 +267,7 @@ export default function Home() {
                 <button key={i} onClick={() => (row ? open('detail', row) : go('settings', 'vefa'))}>
                   <div className="flex-1 min-w-0">
                     <strong>{a.message}</strong>
-                    <small>Alertes paramétrables, sans blocage — validation notaire requise.</small>
+                    <small>Alertes paramétrables, sans blocage. Paramètres sous la responsabilité de la société ; ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.</small>
                   </div>
                   <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
                     {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}

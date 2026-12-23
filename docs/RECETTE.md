@@ -46,7 +46,7 @@ Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune al
 - [ ] Tester sur le site HTTPS cible un administrateur, un utilisateur autorisé, un navigateur inconnu, la désactivation en cours de session et la récupération après perte du dernier navigateur.
 - [ ] Charger un PDF sans données personnelles vers Cloudinary, vérifier le refus de lecture publique, la remise signée, l’intégrité et l’expiration du lien applicatif.
 - [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. Valider l’image Docker si elle est retenue pour le serveur.
-- [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.
+- [ ] Régler, sous la responsabilité de la société, les paramètres de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces. L’outil est utilisé sans validation métier externe ; ses paramètres ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.
 - [ ] Exécuter un essai métier complet par rôle avec les fichiers Excel de recette puis rapprocher les totaux avec la comptabilité.
 
 Les tests automatisés utilisent des données fictives et un serveur temporaire. La validation du compte documentaire de destination est indépendante de ces tests.

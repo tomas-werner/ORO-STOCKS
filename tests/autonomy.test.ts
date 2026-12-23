@@ -63,7 +63,8 @@ test('Lot 7 modèles de démarrage cohérents', () => {
       profile.lines.reduce((sum, l) => sum + l.percent, 0),
       100,
     )
-    assert.ok(profile.notice.includes('ne remplace pas un notaire'))
+    assert.ok(profile.notice.includes('Ne remplace pas un notaire, un expert-comptable'))
+    assert.ok(profile.notice.includes('responsable de ses paramètres'))
   }
   assert.deepEqual(Object.keys(STARTER_VIEWS).sort(), [
     'ADMIN',

@@ -265,7 +265,7 @@ export const STARTER_DOCUMENTS = DOCUMENT_KINDS.flatMap((kind) =>
 export const STARTER_VEFA_PROFILES = [
   {
     name: 'Exemple — 4 étapes simples',
-    notice: 'Exemple paramétrable, ne remplace pas un notaire.',
+    notice: 'Exemple paramétrable par la société. Ne remplace pas un notaire, un expert-comptable ni un conseil juridique ; la société est responsable de ses paramètres VEFA, TVA et séquestres.',
     lines: [
       { label: 'Réservation', percent: 10 },
       { label: 'Fondations', percent: 20 },
@@ -275,7 +275,7 @@ export const STARTER_VEFA_PROFILES = [
   },
   {
     name: 'Exemple — 6 étapes progressives',
-    notice: 'Exemple paramétrable, ne remplace pas un notaire.',
+    notice: 'Exemple paramétrable par la société. Ne remplace pas un notaire, un expert-comptable ni un conseil juridique ; la société est responsable de ses paramètres VEFA, TVA et séquestres.',
     lines: [
       { label: 'Réservation', percent: 5 },
       { label: 'Contrat préliminaire', percent: 10 },

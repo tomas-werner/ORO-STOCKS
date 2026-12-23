@@ -266,7 +266,7 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   l'authentification par navigateur approuvé ; l'enrôlement complet dans
   l'interface est à activer avec la recette métier.
 - Avant ouverture réelle : recette Neon et Cloudinary réels, HTTPS cible,
-  restauration distante isolée, validation DAF/juridique, secrets hors
+  restauration distante isolée, secrets hors
   dépôt, sauvegarde vérifiée. Voir PRODUCTION.md et RECETTE.md.
 
 ## Autonomie (lot 7)
@@ -282,6 +282,6 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   (Cockpit, Stock & Lots, Dossiers & Actes, Coffre Notaire, Finance & TVA,
   Paramètres) et du portail acquéreur. But, trois gestes, un exemple.
 - Modèles prêts à l'emploi : 15 documents intégrés FR/AR/bilingues, deux
-  profils VEFA exemples paramétrables (ne remplacent pas un notaire),
+  profils VEFA exemples paramétrables par la société (ne remplacent pas un notaire, un expert-comptable ni un conseil juridique ; la société est responsable de ses paramètres VEFA, TVA et séquestres),
   vues par défaut par rôle, présentés dans Paramètres → Autonomie &
   modèles.

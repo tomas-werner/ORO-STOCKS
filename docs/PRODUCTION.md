@@ -56,8 +56,8 @@ Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la 
 - Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
 - Suivre le [guide de sauvegarde par société](SAUVEGARDE.md). Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
 - Suivre le [contrôle du référentiel](REFERENTIEL.md) avant l’import. Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
-- Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
-- Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
+- Contrôler les soldes, la TVA, les séquestres, les résiliations avec paiements et les exports. L’outil est utilisé sans validation métier externe : ces paramètres sont réglables par la société, sous sa responsabilité, et ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.
+- Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et contrôler le retour avant tout changement de branche.
 
 Les tests sur la boucle locale utilisent un certificat éphémère. Le certificat du site, les comptes client et le réseau cible font l’objet d’une recette distincte.
 

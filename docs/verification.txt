@@ -37,3 +37,13 @@ Vérification locale du 23/12/2026
   comme au lot 6 ; dernier résultat complet attesté : 92/92 au lot 5,
   à confirmer en CI de la PR
 - build Next.js : OK
+
+ORO-STOCKS 1.7.1 — sans validation métier externe, branche oro-stocks-production
+Vérification locale du 23/12/2026
+
+- Décision Yassine : outil utilisé sans validation métier DAF/juridique
+  externe ; validation retirée des checklists RECETTE, PRODUCTION et README
+- Mentions renforcées interface et modèles : paramètres VEFA, TVA et
+  séquestres réglables par la société, sous sa responsabilité, ne
+  remplacent pas un notaire, un expert-comptable ni un conseil juridique
+- typecheck : OK ; tests autonomie : 4/4 OK ; build Next.js : OK
