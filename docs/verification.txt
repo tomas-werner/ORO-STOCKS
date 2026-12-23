@@ -14,3 +14,14 @@ Vérification locale du 22/12/2026 (PostgreSQL embarqué, utilisateur non privil
 - check:access : OK (cinq rôles, import, révocation)
 - check:preview : OK (présentation autonome ; Chrome absent localement,
   interactif en CI)
+
+ORO-STOCKS 1.6.0 — lot 6 production, branche oro-stocks-production
+Vérification locale du 23/12/2026
+
+- typecheck : OK
+- tests lot 6 : 4/4 OK (pagination bornée, PDF actif refusé, rapport
+  orphelins, TOTP RFC 6238)
+- suite complète PostgreSQL embarqué : non rejouée dans cet environnement
+  root (PostgreSQL refuse root) ; dernier résultat complet attesté :
+  92/92 au lot 5, à confirmer en CI de la PR
+- build Next.js : OK

@@ -31,6 +31,11 @@ export const users = pgTable('users', {
   avatar_url: text(),
   is_active: boolean().notNull().default(true),
   last_login_at: time(),
+  totp_ciphertext: text(),
+  totp_iv: text(),
+  totp_tag: text(),
+  totp_key_id: text(),
+  totp_enabled_at: time(),
 })
 export const devices = pgTable('access_devices', {
   ...base(),

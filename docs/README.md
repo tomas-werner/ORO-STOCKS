@@ -33,8 +33,11 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
       et reste à recouvrer ventilé.
 - [x] Lot 5 différenciation : suivi TF lot par lot, portail acquéreur,
       documents FR/AR, CIN chiffrée et masquée (loi 09-08).
-- [ ] Lot 6 production : pagination serveur, contrôle PDF renforcé, nettoyage
-      des orphelins, recette réelle, checklist déploiement, second facteur.
+- [x] Lot 6 production : pagination serveur bornée avec métadonnées,
+      contrôle PDF renforcé refusant le contenu actif, rapport d'orphelins
+      en lecture seule, second facteur TOTP optionnel préparé, checklist
+      recette et déploiement. La recette distante réelle et l'ouverture
+      métier restent des décisions d'exploitation, pas du code.
 
 ## Règles de correction (lot 1)
 
@@ -235,3 +238,27 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   lots existants : une ligne de suivi TF par lot. Les sauvegardes
   antérieures au lot 5 restent restaurables (nouvelles tables comptées à
   zéro) ; 34 tables au total.
+
+
+## Production (lot 6)
+
+- Snapshot borné : limites explicites par collection et métadonnées
+  `pagination` indiquant limite, lignes retournées et troncature éventuelle.
+  Index de pagination par société dans la migration
+  `010_production.sql`.
+- PDF du coffre : signature, taille, fin de fichier et empreinte SHA-256
+  déjà contrôlés ; le contenu actif évident (JavaScript, Launch,
+  EmbeddedFile, RichMedia, OpenAction) est désormais refusé au dépôt et
+  à la relecture. Ce contrôle ne remplace pas un antivirus de production.
+- Orphelins : `npm run orphans:report` rapproche, en lecture seule, les
+  références d'actes en base et les fichiers Cloudinary authentifiés.
+  Aucune suppression automatique ; toute suppression reste explicite et
+  journalisée après rapprochement.
+- Second facteur : TOTP RFC 6238 vérifié dans `lib/production.ts`,
+  colonnes chiffrées optionnelles sur `users`, aucun secret en clair.
+  L'activation par utilisateur reste facultative et ne casse pas
+  l'authentification par navigateur approuvé ; l'enrôlement complet dans
+  l'interface est à activer avec la recette métier.
+- Avant ouverture réelle : recette Neon et Cloudinary réels, HTTPS cible,
+  restauration distante isolée, validation DAF/juridique, secrets hors
+  dépôt, sauvegarde vérifiée. Voir PRODUCTION.md et RECETTE.md.

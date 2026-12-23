@@ -42,6 +42,7 @@ import { allocateCover, collectionAlerts, collectionTotals, isLiveCheque, recove
 import { titleAlerts } from '../titles'
 import { maskCin } from '../privacy'
 import { cinEncryptionConfigured } from './privacy'
+import { SNAPSHOT_LIMITS, snapshotPagination } from '../production'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -57,6 +58,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     .where(eq(projects.tenant_id, t))
     .orderBy(projects.name)
   const source = await tx.select().from(units).where(eq(units.tenant_id, t)).orderBy(units.lot_code)
+    .limit(SNAPSHOT_LIMITS.units)
   const holders = await tx
     .select({ id: deals.unit_id })
     .from(deals)
@@ -94,10 +96,10 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     .orderBy(notaries.name)
   const dealList = commercial
     ? []
-    : await tx.select().from(deals).where(eq(deals.tenant_id, t)).orderBy(desc(deals.created_at))
+    : await tx.select().from(deals).where(eq(deals.tenant_id, t)).orderBy(desc(deals.created_at)).limit(SNAPSHOT_LIMITS.deals)
   const actList = !vault
     ? []
-    : await tx.select().from(acts).where(eq(acts.tenant_id, t)).orderBy(desc(acts.created_at))
+    : await tx.select().from(acts).where(eq(acts.tenant_id, t)).orderBy(desc(acts.created_at)).limit(SNAPSHOT_LIMITS.acts)
   const definitions = commercial
     ? []
     : await tx
@@ -509,7 +511,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     deals: dealList,
     acts: actList,
     payments: finance
-      ? await tx.select().from(payments).where(eq(payments.tenant_id, t)).orderBy(desc(payments.paid_at))
+      ? await tx.select().from(payments).where(eq(payments.tenant_id, t)).orderBy(desc(payments.paid_at)).limit(SNAPSHOT_LIMITS.payments)
       : [],
     mortgages: mortgageList,
     fields: definitions.filter((f) => admin || !f.is_archived),
@@ -621,6 +623,16 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     portalRequests: portalRequestList,
     consents: consentList,
     privacyJournal,
+    pagination: snapshotPagination({
+      units: unitList.length,
+      deals: dealList.length,
+      acts: actList.length,
+      clients: clientList.length,
+      cheques: chequeList.length,
+      installments: installmentList.length,
+      titles: titleList.length,
+      audit: audit.length,
+    }),
     accessMode: mode(),
     audit,
     integrations: admin
