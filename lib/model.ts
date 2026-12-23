@@ -1,5 +1,6 @@
 import type { Data } from './server/read'
 import { label, receipt, asCents, dateFR } from './shared'
+import { quotePartText, titleStatusLabel } from './titles'
 export type Grid = 'units' | 'deals' | 'vault' | 'finance'
 export type Page = Grid | 'home' | 'settings'
 export type Unit = Data['units'][number]
@@ -34,6 +35,11 @@ export type Row = {
   unpaid: number
   recoveryNet: number
   recoveryOverdue: number
+  titleStatus: string
+  quotePart: string
+  portalActive: boolean
+  openRequests: number
+  cinMasked: string
 }
 export type Column = {
   id: string
@@ -53,6 +59,15 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
   for (const w of data.waitlist)
     if (w.status === 'WAITING' || w.status === 'OFFERED')
       waitingCounts.set(w.unit_id, (waitingCounts.get(w.unit_id) || 0) + 1)
+  const titleByUnit = new Map(data.titles.map((t) => [t.unit_id, t]))
+  const clientById = new Map(data.clients.map((c) => [c.id, c]))
+  const portalByDeal = new Set(
+    data.portalAccess.filter((a) => a.status === 'ACTIVE').map((a) => a.deal_id),
+  )
+  const openByDeal = new Map<string, number>()
+  for (const r of data.portalRequests)
+    if (r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+      openByDeal.set(r.deal_id, (openByDeal.get(r.deal_id) || 0) + 1)
   const units: Row[] = data.units.map((u) => ({
     id: u.id,
     u,
@@ -76,6 +91,17 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
     unpaid: 0,
     recoveryNet: 0,
     recoveryOverdue: 0,
+    titleStatus: titleByUnit.get(u.id)?.status || 'MOTHER_ONLY',
+    quotePart:
+      titleByUnit.get(u.id)?.quote_part_numerator && titleByUnit.get(u.id)?.quote_part_denominator
+        ? quotePartText({
+            numerator: titleByUnit.get(u.id)!.quote_part_numerator!,
+            denominator: titleByUnit.get(u.id)!.quote_part_denominator!,
+          })?.text || ''
+        : '',
+    portalActive: false,
+    openRequests: 0,
+    cinMasked: '',
   }))
   const byId = new Map(units.map((r) => [r.id, r]))
   const payments = Map.groupBy(data.payments, (p) => p.deal_id)
@@ -117,6 +143,9 @@ export function dataRows(data: Data): Record<Grid, Row[]> {
       unpaid: rec ? rec.unpaid_cents / 100 : 0,
       recoveryNet: rec ? rec.net_cents / 100 : 0,
       recoveryOverdue: rec ? rec.overdue_cents / 100 : 0,
+      portalActive: portalByDeal.has(d.id),
+      openRequests: openByDeal.get(d.id) || 0,
+      cinMasked: clientById.get(d.client_id)?.cin_masked || '',
       id: d.id,
       d,
       a,
@@ -164,6 +193,8 @@ export function columns(data: Data, g: Grid): Column[] {
       },
       { id: 'waiting', title: 'Liste d’attente', get: (r) => r.waiting || null },
       { id: 'mortgage', title: 'Hypothèque', get: (r) => r.u.mortgage_status, format: 'status' },
+      { id: 'titleStatus', title: 'Suivi TF', get: (r) => titleStatusLabel(r.titleStatus) },
+      { id: 'quotePart', title: 'Quote-part', get: (r) => r.quotePart || null },
     )
   else {
     c.push({ id: 'client', title: 'Acquéreur', get: (r) => r.client })
@@ -188,6 +219,13 @@ export function columns(data: Data, g: Grid): Column[] {
           get: (r) => (r.a && !r.a.received_at ? r.age : null),
           format: 'age',
         },
+        { id: 'cin', title: 'CIN (masquée)', get: (r) => r.cinMasked || null },
+        {
+          id: 'portal',
+          title: 'Portail acquéreur',
+          get: (r) => (r.portalActive ? 'Actif' : null),
+        },
+        { id: 'openRequests', title: 'Demandes portail', get: (r) => r.openRequests || null },
       )
     if (g === 'vault')
       c.push(

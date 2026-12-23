@@ -26,6 +26,11 @@ import {
   projectCompliance,
   constructionMilestones,
   prenotations,
+  documentTemplates,
+  generatedDocuments,
+  portalAccess,
+  portalRequests,
+  privacyConsents,
 } from '../../db/schema'
 import {
   allow,
@@ -66,6 +71,12 @@ import {
   liveCheques,
 } from './collections'
 import { asCents } from '../shared'
+import { saveTitle, addTitleEvent } from './titles'
+import { generateDocument, validateTemplateText } from './generated'
+import { createPortalAccess } from './portal'
+import { decryptCin, encryptCin } from './privacy'
+import { getSettings as settingsOf } from './reservations'
+import { maskCin } from '../privacy'
 import type { Tx, Actor } from './db'
 const id = z.uuid(),
   txt = z.string().trim().min(1).max(140),
@@ -142,6 +153,7 @@ const command = z.discriminatedUnion('action', [
     notary_id: id,
     client: txt,
     phone: opt,
+    email: opt.refine((v) => !v || z.email().safeParse(v).success),
     agreed_price: positive,
     compromis_deadline: z
       .union([z.iso.date(), z.literal('')])
@@ -225,6 +237,7 @@ const command = z.discriminatedUnion('action', [
     agreed_price: positive,
     client: txt,
     phone: opt,
+    email: opt.refine((v) => !v || z.email().safeParse(v).success),
     reason,
   }),
   z.object({ action: z.literal('correctPayment'), id, amount: positive, reason }),
@@ -246,12 +259,16 @@ const command = z.discriminatedUnion('action', [
     cheque_due_alert_days: z.int().min(0).max(90).default(7),
     remittance_settlement_days: z.int().min(1).max(90).default(10),
     recovery_alert_days: z.int().min(1).max(365).default(30),
+    portal_access_days: z.int().min(1).max(365).default(90),
+    title_alert_days: z.int().min(1).max(365).default(30),
+    privacy_notice_version: z.string().trim().min(1).max(40).default('1.0'),
   }),
   z.object({
     action: z.literal('option'),
     unit_id: id,
     client: txt,
     phone: opt,
+    email: opt.refine((v) => !v || z.email().safeParse(v).success),
     agreed_price: positive,
     deposit_amount: amount.default('0.00'),
     duration_days: z.int().min(1).max(180).optional(),
@@ -279,6 +296,7 @@ const command = z.discriminatedUnion('action', [
     unit_id: id,
     client: txt,
     phone: opt,
+    email: opt.refine((v) => !v || z.email().safeParse(v).success),
     agreed_price: positive.optional(),
     note: opt,
   }),
@@ -357,6 +375,7 @@ const command = z.discriminatedUnion('action', [
     id,
     reached_at: date,
     evidence_note: opt,
+    photo_url: opt.refine((v) => !v || /^https:\/\/[^ ]+$/.test(v), 'URL photo HTTPS requise'),
   }),
   z.object({ action: z.literal('cancelMilestone'), id, reason }),
   z.object({ action: z.literal('generateSchedule'), deal_id: id }),
@@ -407,6 +426,94 @@ const command = z.discriminatedUnion('action', [
       .max(300)
       .nullish()
       .transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('titleTracking'),
+    unit_id: id,
+    status: z.enum(['MOTHER_ONLY', 'SPLIT_REQUESTED', 'SPLIT_REGISTERED', 'TRANSFERRED']),
+    tf_individuel: opt,
+    quote_part_numerator: z.int().min(1).max(1000000000).nullish().transform((v) => v ?? null),
+    quote_part_denominator: z.int().min(1).max(1000000000).nullish().transform((v) => v ?? null),
+    split_requested_at: optionalDate,
+    split_registered_at: optionalDate,
+    requisition_no: opt,
+    conservation: opt,
+    note: opt,
+    reason: z.string().trim().max(300).nullish().transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('titleEvent'),
+    unit_id: id,
+    kind: z.enum([
+      'SPLIT_REQUESTED',
+      'SPLIT_REGISTERED',
+      'TF_ISSUED',
+      'TRANSFER_REGISTERED',
+      'MORTGAGE_REGISTERED',
+      'RELEASE_REQUESTED',
+      'RELEASE_RECEIVED',
+      'PRENOTATION_REGISTERED',
+      'CORRECTION',
+      'NOTE',
+    ]),
+    event_at: date,
+    reference: opt,
+    note: opt,
+  }),
+  z.object({
+    action: z.literal('documentTemplate'),
+    id: id.optional(),
+    name: txt,
+    kind: z.enum(['FUND_CALL', 'PAYMENT_RECEIPT', 'BALANCE_STATEMENT', 'RESERVATION_CONFIRMATION', 'CUSTOM']),
+    language: z.enum(['FR', 'AR', 'BILINGUAL']),
+    title: z.string().trim().min(2).max(200),
+    body: z.string().trim().min(10).max(8000),
+    is_active: z.boolean().default(true),
+  }),
+  z.object({
+    action: z.literal('generateDocument'),
+    deal_id: id,
+    kind: z.enum(['FUND_CALL', 'PAYMENT_RECEIPT', 'BALANCE_STATEMENT', 'RESERVATION_CONFIRMATION', 'CUSTOM']),
+    language: z.enum(['FR', 'AR', 'BILINGUAL']),
+    template_id: id.nullish().transform((v) => v || null),
+    shared_with_buyer: z.boolean().default(false),
+  }),
+  z.object({ action: z.literal('cancelGeneratedDocument'), id, reason }),
+  z.object({ action: z.literal('shareGeneratedDocument'), id, shared: z.boolean() }),
+  z.object({
+    action: z.literal('portalAccess'),
+    deal_id: id,
+    duration_days: z.int().min(1).max(365).nullish().transform((v) => v ?? null),
+  }),
+  z.object({ action: z.literal('revokePortalAccess'), id, reason }),
+  z.object({
+    action: z.literal('portalRequestReply'),
+    id,
+    status: z.enum(['IN_PROGRESS', 'RESOLVED', 'CLOSED']),
+    response: z.string().trim().min(2).max(4000),
+  }),
+  z.object({
+    action: z.literal('clientContact'),
+    id,
+    phone: opt,
+    email: opt.refine((v) => !v || z.email().safeParse(v).success),
+  }),
+  z.object({ action: z.literal('setClientCin'), id, cin: z.string().trim().min(4).max(30) }),
+  z.object({ action: z.literal('clearClientCin'), id, reason }),
+  z.object({ action: z.literal('revealClientCin'), id, reason }),
+  z.object({
+    action: z.literal('recordConsent'),
+    client_id: id,
+    purpose: z.enum(['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING']),
+    status: z.enum(['GRANTED', 'WITHDRAWN']),
+    note: opt,
+  }),
+  z.object({ action: z.literal('exportClientData'), id }),
+  z.object({
+    action: z.literal('anonymizeClient'),
+    id,
+    reason,
+    confirm: z.boolean(),
   }),
   z.object({
     action: z.literal('view'),
@@ -490,6 +597,15 @@ export type CommandResult = {
   threshold_pct?: number
   due_prenotation?: boolean
   payment_id?: string
+  token?: string
+  path?: string
+  cin?: string
+  cin_masked?: string | null
+  sha256?: string
+  document_title?: string
+  document_body?: string
+  title_status?: string
+  export_data?: unknown
 }
 export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<CommandResult> {
   const x = command.parse(input)
@@ -596,7 +712,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
       check(!queued, 'Liste d’attente prioritaire sur ce lot', 409)
       const [client] = await tx
         .insert(clients)
-        .values({ tenant_id, name: x.client, phone: x.phone })
+        .values({ tenant_id, name: x.client, phone: x.phone, email: x.email })
         .returning()
       const [d] = await tx
         .insert(deals)
@@ -872,7 +988,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         .for('update')
       await tx
         .update(clients)
-        .set({ name: x.client, phone: x.phone })
+        .set({ name: x.client, phone: x.phone, email: x.email ?? null })
         .where(and(eq(clients.id, before.client_id), eq(clients.tenant_id, tenant_id)))
       const entry = changed(
         await tx
@@ -1027,7 +1143,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
       check(!queued, 'Liste d’attente prioritaire sur ce lot', 409)
       const [client] = await tx
         .insert(clients)
-        .values({ tenant_id, name: x.client, phone: x.phone })
+        .values({ tenant_id, name: x.client, phone: x.phone, email: x.email })
         .returning()
       const now = new Date()
       return changed(
@@ -1180,7 +1296,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
       )
       const [client] = await tx
         .insert(clients)
-        .values({ tenant_id, name: x.client, phone: x.phone })
+        .values({ tenant_id, name: x.client, phone: x.phone, email: x.email })
         .returning()
       return changed(
         await tx
@@ -1503,6 +1619,7 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
           status: 'REACHED',
           reached_at: x.reached_at,
           evidence_note: x.evidence_note,
+          photo_url: x.photo_url,
           reached_by: actor.id,
           updated_at: sql`now()`,
         })
@@ -1647,6 +1764,366 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         x.outcome === 'CLEARED' ? 'CHEQUE_CLEARED' : 'CHEQUE_UNPAID',
       )
       return result
+    }
+    case 'titleTracking': {
+      legal()
+      const { action, ...data } = x
+      return saveTitle(tx, actor, data)
+    }
+    case 'titleEvent': {
+      legal()
+      const { action, ...data } = x
+      return addTitleEvent(tx, actor, data)
+    }
+    case 'documentTemplate': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      validateTemplateText(x.title, x.body)
+      const { action, id, ...data } = x
+      const entry = changed(
+        await (
+          id
+            ? tx
+                .update(documentTemplates)
+                .set({ ...data, updated_by: actor.id, updated_at: sql`now()` })
+                .where(
+                  and(eq(documentTemplates.id, id), eq(documentTemplates.tenant_id, tenant_id)),
+                )
+            : tx
+                .insert(documentTemplates)
+                .values({ tenant_id, ...data, created_by: actor.id, updated_by: actor.id })
+        ).returning(),
+      )
+      return { id: entry.id }
+    }
+    case 'generateDocument': {
+      allow(role, 'DAF', 'COMPTABLE', 'JURIDIQUE')
+      const { action, ...data } = x
+      return generateDocument(tx, actor, data)
+    }
+    case 'cancelGeneratedDocument': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const entry = changed(
+        await tx
+          .update(generatedDocuments)
+          .set({
+            status: 'CANCELLED',
+            shared_with_buyer: false,
+            cancel_reason: x.reason,
+            cancelled_at: sql`now()`,
+            cancelled_by: actor.id,
+            updated_at: sql`now()`,
+          })
+          .where(
+            and(
+              eq(generatedDocuments.id, x.id),
+              eq(generatedDocuments.tenant_id, tenant_id),
+              eq(generatedDocuments.status, 'ISSUED'),
+            ),
+          )
+          .returning({ id: generatedDocuments.id }),
+      )
+      await trace(tx, actor, 'generated_documents', x.id, x.reason, { status: 'ISSUED' }, { status: 'CANCELLED' }, 'DOCUMENT_CANCELLED')
+      return { id: entry.id }
+    }
+    case 'shareGeneratedDocument': {
+      allow(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      const entry = changed(
+        await tx
+          .update(generatedDocuments)
+          .set({ shared_with_buyer: x.shared, updated_at: sql`now()` })
+          .where(
+            and(
+              eq(generatedDocuments.id, x.id),
+              eq(generatedDocuments.tenant_id, tenant_id),
+              eq(generatedDocuments.status, 'ISSUED'),
+            ),
+          )
+          .returning({ id: generatedDocuments.id }),
+      )
+      return { id: entry.id }
+    }
+    case 'portalAccess': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const result = await createPortalAccess(tx, actor, x.deal_id, x.duration_days)
+      await trace(
+        tx,
+        actor,
+        'portal_access',
+        result.id,
+        'Accès portail créé (jeton affiché une seule fois)',
+        {},
+        { deal_id: x.deal_id, expires_at: result.expires_at },
+        'PORTAL_ACCESS_CREATED',
+      )
+      return result
+    }
+    case 'revokePortalAccess': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const entry = changed(
+        await tx
+          .update(portalAccess)
+          .set({
+            status: 'REVOKED',
+            revoked_at: sql`now()`,
+            revoked_by: actor.id,
+            revoke_reason: x.reason,
+            updated_at: sql`now()`,
+          })
+          .where(
+            and(
+              eq(portalAccess.id, x.id),
+              eq(portalAccess.tenant_id, tenant_id),
+              eq(portalAccess.status, 'ACTIVE'),
+            ),
+          )
+          .returning({ id: portalAccess.id }),
+      )
+      await trace(tx, actor, 'portal_access', x.id, x.reason, { status: 'ACTIVE' }, { status: 'REVOKED' }, 'PORTAL_ACCESS_REVOKED')
+      return { id: entry.id }
+    }
+    case 'portalRequestReply': {
+      allow(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      const entry = changed(
+        await tx
+          .update(portalRequests)
+          .set({
+            status: x.status,
+            response: x.response,
+            responded_by: actor.id,
+            responded_at: sql`now()`,
+            updated_at: sql`now()`,
+          })
+          .where(and(eq(portalRequests.id, x.id), eq(portalRequests.tenant_id, tenant_id)))
+          .returning({ id: portalRequests.id }),
+      )
+      return { id: entry.id }
+    }
+    case 'clientContact': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const entry = changed(
+        await tx
+          .update(clients)
+          .set({ phone: x.phone, email: x.email })
+          .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+          .returning({ id: clients.id }),
+      )
+      return { id: entry.id }
+    }
+    case 'setClientCin': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [client] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+        .for('update')
+      check(client && !client.anonymized_at, 'Acquéreur introuvable ou anonymisé', 409)
+      const encrypted = encryptCin(tenant_id, x.id, x.cin)
+      const { cin_masked, ...fields } = encrypted
+      await tx
+        .update(clients)
+        .set({ ...fields, cin_updated_at: sql`now()` })
+        .where(eq(clients.id, x.id))
+      // Journal d'accès loi 09-08 : jamais la valeur, seulement le masque.
+      await trace(
+        tx,
+        actor,
+        'clients',
+        x.id,
+        'CIN enregistrée chiffrée',
+        { cin_masked: maskCin(client!.cin_last2) },
+        { cin_masked },
+        'CIN_SET',
+      )
+      return { id: x.id, cin_masked }
+    }
+    case 'clearClientCin': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [client] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+        .for('update')
+      check(client?.cin_ciphertext, 'Aucune CIN enregistrée', 404)
+      await tx
+        .update(clients)
+        .set({
+          cin_ciphertext: null,
+          cin_iv: null,
+          cin_tag: null,
+          cin_key_id: null,
+          cin_last2: null,
+          cin_updated_at: sql`now()`,
+        })
+        .where(eq(clients.id, x.id))
+      await trace(tx, actor, 'clients', x.id, x.reason, { cin_masked: maskCin(client!.cin_last2) }, { cin_masked: null }, 'CIN_CLEARED')
+      return { id: x.id, cin_masked: null }
+    }
+    case 'revealClientCin': {
+      // Révélation réservée ADMIN/DAF/JURIDIQUE, motif obligatoire,
+      // journalisée sans la valeur. COMPTABLE et COMMERCIAL : masqué seul.
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [client] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+      check(client, 'Acquéreur introuvable', 404)
+      const cin = decryptCin(tenant_id, client!)
+      await trace(
+        tx,
+        actor,
+        'clients',
+        x.id,
+        x.reason,
+        {},
+        { cin_masked: maskCin(client!.cin_last2) },
+        'CIN_REVEALED',
+      )
+      return { id: x.id, cin, cin_masked: maskCin(client!.cin_last2) }
+    }
+    case 'recordConsent': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [client] = await tx
+        .select({ id: clients.id, anonymized_at: clients.anonymized_at })
+        .from(clients)
+        .where(and(eq(clients.id, x.client_id), eq(clients.tenant_id, tenant_id)))
+      check(client && !client.anonymized_at, 'Acquéreur introuvable ou anonymisé', 409)
+      const settings = await settingsOf(tx, tenant_id)
+      const [entry] = await tx
+        .insert(privacyConsents)
+        .values({
+          tenant_id,
+          client_id: x.client_id,
+          purpose: x.purpose,
+          status: x.status,
+          source: 'STAFF',
+          notice_version: settings.privacy_notice_version,
+          note: x.note,
+          recorded_by: actor.id,
+        })
+        .returning({ id: privacyConsents.id })
+      return { id: entry.id }
+    }
+    case 'exportClientData': {
+      allow(role, 'DAF', 'JURIDIQUE')
+      const [client] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+      check(client, 'Acquéreur introuvable', 404)
+      const clientDeals = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.tenant_id, tenant_id), eq(deals.client_id, x.id)))
+      const dealIds = clientDeals.map((d) => d.id)
+      const consents = await tx
+        .select()
+        .from(privacyConsents)
+        .where(and(eq(privacyConsents.tenant_id, tenant_id), eq(privacyConsents.client_id, x.id)))
+      const requests = await tx
+        .select()
+        .from(portalRequests)
+        .where(and(eq(portalRequests.tenant_id, tenant_id), eq(portalRequests.client_id, x.id)))
+      const documents = dealIds.length
+        ? await tx
+            .select({
+              id: generatedDocuments.id,
+              deal_id: generatedDocuments.deal_id,
+              kind: generatedDocuments.kind,
+              language: generatedDocuments.language,
+              reference: generatedDocuments.reference,
+              title: generatedDocuments.title,
+              status: generatedDocuments.status,
+              shared_with_buyer: generatedDocuments.shared_with_buyer,
+              created_at: generatedDocuments.created_at,
+            })
+            .from(generatedDocuments)
+            .where(eq(generatedDocuments.tenant_id, tenant_id))
+        : []
+      await trace(tx, actor, 'clients', x.id, 'Export des données de l’acquéreur (loi 09-08)', {}, { deals: dealIds.length }, 'PRIVACY_EXPORT')
+      return {
+        id: x.id,
+        export_data: {
+          exported_at: new Date().toISOString(),
+          client: {
+            id: client!.id,
+            name: client!.name,
+            phone: client!.phone,
+            email: client!.email,
+            cin_masked: maskCin(client!.cin_last2),
+            anonymized_at: client!.anonymized_at,
+          },
+          deals: clientDeals,
+          consents,
+          portal_requests: requests,
+          generated_documents: documents.filter((d) => dealIds.includes(d.deal_id)),
+        },
+      }
+    }
+    case 'anonymizeClient': {
+      allow(role)
+      check(x.confirm, 'Confirmation explicite requise pour anonymiser', 422)
+      const [client] = await tx
+        .select()
+        .from(clients)
+        .where(and(eq(clients.id, x.id), eq(clients.tenant_id, tenant_id)))
+        .for('update')
+      check(client && !client.anonymized_at, 'Acquéreur introuvable ou déjà anonymisé', 409)
+      const active = await tx
+        .select({ id: deals.id })
+        .from(deals)
+        .where(
+          and(
+            eq(deals.tenant_id, tenant_id),
+            eq(deals.client_id, x.id),
+            sql`${deals.status} IN ('DRAFT','ACTIVE')`,
+          ),
+        )
+      check(!active.length, 'Dossier en cours : anonymisation refusée tant que la vente est active', 409)
+      await tx
+        .update(portalAccess)
+        .set({
+          status: 'REVOKED',
+          revoked_at: sql`now()`,
+          revoked_by: actor.id,
+          revoke_reason: 'Anonymisation loi 09-08',
+          updated_at: sql`now()`,
+        })
+        .where(
+          and(
+            eq(portalAccess.tenant_id, tenant_id),
+            eq(portalAccess.client_id, x.id),
+            eq(portalAccess.status, 'ACTIVE'),
+          ),
+        )
+      const settings = await settingsOf(tx, tenant_id)
+      for (const purpose of ['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING'])
+        await tx.insert(privacyConsents).values({
+          tenant_id,
+          client_id: x.id,
+          purpose,
+          status: 'WITHDRAWN',
+          source: 'STAFF',
+          notice_version: settings.privacy_notice_version,
+          note: 'Anonymisation : ' + x.reason,
+          recorded_by: actor.id,
+        })
+      await tx
+        .update(clients)
+        .set({
+          name: 'Acquéreur anonymisé ' + x.id.slice(0, 8),
+          phone: null,
+          email: null,
+          cin_ciphertext: null,
+          cin_iv: null,
+          cin_tag: null,
+          cin_key_id: null,
+          cin_last2: null,
+          cin_updated_at: sql`now()`,
+          anonymized_at: sql`now()`,
+        })
+        .where(eq(clients.id, x.id))
+      await trace(tx, actor, 'clients', x.id, x.reason, {}, { anonymized: true }, 'PRIVACY_ANONYMIZED')
+      return { id: x.id }
     }
     case 'view': {
       const { action, ...data } = x

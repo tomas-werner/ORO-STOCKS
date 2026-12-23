@@ -19,6 +19,7 @@ Copier `.env.example` vers `.env` sur le poste de préparation. Remplir les cham
 | `DATABASE_URL` | URL avec hôte `-pooler` du rôle applicatif pour les transactions                                |
 | `REALTIME_URL` | URL directe du même rôle applicatif pour les notifications PostgreSQL. Facultative              |
 | `NEXTAUTH_URL` | Origine publique exacte du serveur Next.js, par exemple `https://stock.example.ma`, sans chemin |
+| `CIN_ENCRYPTION_KEY` | Loi 09-08 : clé AES-256 de chiffrement des CIN, 32 octets en base64 (`openssl rand -base64 32`). Hors dépôt, jamais commitée ; obligatoire avant d'enregistrer une CIN, facultative au démarrage. `CIN_ENCRYPTION_KEY_ID` identifie la clé, `CIN_ENCRYPTION_KEY_PREVIOUS` ne sert qu'à la rotation |
 
 Utiliser les paramètres TLS recommandés par le fournisseur. Les deux connexions applicatives ne doivent pas avoir le droit de contourner la sécurité par ligne. Le script de migration vérifie le rôle de `DATABASE_URL` et lui accorde les droits nécessaires.
 
@@ -36,7 +37,7 @@ Le chargement `npm run db:seed` est volontairement réservé à une base jetable
 
 Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Ce contrôle utilise le rôle applicatif.
 
-- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 27 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
+- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 34 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
 - Pour Cloudinary, renseigner les trois variables `CLOUDINARY_*` et les paramètres d’un PDF fictif déjà déposé en raw/authenticated. Utiliser pour `CHECK_PDF_ID` le public_id complet sous `immo/` avec son extension, pour `CHECK_PDF_VERSION` le numéro de version sans préfixe et pour `CHECK_PDF_SHA256` les 64 caractères hexadécimaux produits par `sha256sum temoin.pdf`. Le contrôle compare le PDF signé à cette empreinte et exige un refus HTTP 401, 403 ou 404 sur les deux URL sans signature.
 - Les contrôles sont indépendants. Une configuration incomplète ou un échec produit un code de sortie non nul. Aucun fichier n’est créé sur le compte. Retirer les trois variables `CHECK_PDF_*` du processus web. L’essai du parcours de dépôt et de l’expiration du lien applicatif reste à faire avec un utilisateur authentifié.
 

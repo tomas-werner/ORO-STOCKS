@@ -5,6 +5,10 @@ import { type Dialog, useApp } from './context'
 import { can, kinds, roles, scopes, types, label, today, money } from '../lib/shared'
 import { VEFA_NOTICE } from '../lib/vefa'
 import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
+import { TITLE_NOTICE, TITLE_EVENT_KINDS, titleEventLabel, titleStatusLabel } from '../lib/titles'
+import { DOCUMENT_NOTICE, DOCUMENT_KINDS, documentKindLabel, documentLanguageLabel, documentKeys } from '../lib/bilingual'
+import { PRIVACY_NOTICE, CONSENT_PURPOSES, consentPurposeLabel } from '../lib/privacy'
+import { downloadBlob } from './context'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
 type Choice = string | [string, string]
@@ -68,6 +72,22 @@ const titles: Record<string, string> = {
   bankRemittance: 'Remise en banque',
   cancelRemittance: 'Annuler la remise',
   chequeOutcome: 'Sort bancaire du chèque',
+  titleTracking: 'Suivi TF du lot',
+  titleEvent: 'Événement foncier',
+  documentTemplate: 'Modèle de document FR/AR',
+  generateDocument: 'Générer un document FR/AR',
+  cancelGeneratedDocument: 'Annuler le document généré',
+  shareGeneratedDocument: 'Partage portail du document',
+  portalAccess: 'Accès portail acquéreur',
+  revokePortalAccess: 'Révoquer l’accès portail',
+  portalRequestReply: 'Répondre à la demande portail',
+  clientContact: 'Coordonnées acquéreur',
+  setClientCin: 'Enregistrer la CIN (chiffrée)',
+  clearClientCin: 'Effacer la CIN',
+  revealClientCin: 'Révéler la CIN',
+  recordConsent: 'Consentement loi 09-08',
+  exportClientData: 'Export des données acquéreur',
+  anonymizeClient: 'Anonymiser l’acquéreur',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -91,7 +111,7 @@ function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
           defaultValue={f.value ?? ''}
           required={!f.optional}
           rows={7}
-          maxLength={4000}
+          maxLength={8000}
         />
       ) : f.opts ? (
         <select {...common}>
@@ -177,6 +197,14 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
   const cheque = data.cheques.find((x) => x.id === id)
   const remittance = data.remittances.find((x) => x.id === id)
   const eligibleCheques = data.cheques.filter((c) => ['IN_PORTFOLIO', 'UNPAID'].includes(c.status))
+  const titleRow = data.titles.find((x) => x.unit_id === r?.u.id)
+  const clientRow = data.clients.find((c) => c.id === (id || deal?.client_id))
+  const templateRow = data.documentTemplates.find((x) => x.id === id)
+  const portalRequestRow = data.portalRequests.find((x) => x.id === id)
+  const generatedRow = data.generatedDocuments.find((x) => x.id === id)
+  const [resultText, setResultText] = useState('')
+  const [resultTitle, setResultTitle] = useState('')
+  const [working, setWorking] = useState(false)
   const defs = data.fields.filter((s) => !s.is_archived && s.entity_type === entity)
   const previous = (entity === 'units' ? r?.u : entity === 'deals' ? deal : a)?.custom_data
   const cols = k === 'columns' ? columns(data, page as Grid) : []
@@ -256,6 +284,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       )
       add('client', 'Nom de l’acquéreur')
       add('phone', 'Téléphone', '', true)
+      add('email', 'E-mail acquéreur', '', true, 'email')
       select(
         'notary_id',
         'Notaire',
@@ -371,6 +400,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'correctDeal':
       add('client', 'Nom de l’acquéreur', r?.client)
       add('phone', 'Téléphone', data.clients.find((c) => c.id === deal?.client_id)?.phone, true)
+      add('email', 'E-mail acquéreur', data.clients.find((c) => c.id === deal?.client_id)?.email, true, 'email')
       number('agreed_price', 'Prix convenu corrigé TTC (DH)', deal?.agreed_price)
       add('reason', 'Motif de la correction')
       note =
@@ -403,6 +433,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'option':
       add('client', 'Nom de l’acquéreur')
       add('phone', 'Téléphone', '', true)
+      add('email', 'E-mail acquéreur', '', true, 'email')
       number('agreed_price', 'Prix convenu TTC (DH)', r?.u.base_price)
       number('deposit_amount', 'Dépôt / acompte prévu (DH)', 0)
       number('duration_days', 'Durée de l’option (jours)', rules.option_days)
@@ -440,6 +471,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'waitlist':
       add('client', 'Nom de l’acquéreur')
       add('phone', 'Téléphone', '', true)
+      add('email', 'E-mail acquéreur', '', true, 'email')
       add('agreed_price', 'Prix envisagé TTC (DH)', '', true, 'number')
       add('note', 'Note', '', true)
       note =
@@ -483,6 +515,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         rules.remittance_settlement_days,
       )
       number('recovery_alert_days', 'Alerte reste échu à recouvrer (jours)', rules.recovery_alert_days)
+      number('portal_access_days', 'Durée d’accès portail acquéreur (jours)', rules.portal_access_days)
+      number('title_alert_days', 'Alerte TF / mainlevée (jours)', rules.title_alert_days)
+      add('privacy_notice_version', 'Version de la notice loi 09-08', rules.privacy_notice_version)
       add('notary_reminder_subject', 'Objet du modèle de relance', rules.notary_reminder_subject)
       list.push({
         key: 'notary_reminder_template',
@@ -601,6 +636,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     case 'reachMilestone':
       date('reached_at', 'Jalon atteint le', today(), false)
       add('evidence_note', 'Note de constat (PV, attestation…)', '', true)
+      add('photo_url', 'Photo d’avancement (URL HTTPS, portail)', '', true)
       note =
         'Le constat émet immédiatement les appels de fonds des échéances de ce jalon pour les dossiers en cours du programme (montant restant non couvert, délai paramétré du profil). Aucun envoi externe : les appels sont journalisés avec leur référence.'
       break
@@ -739,6 +775,178 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
             '. '
           : '') +
         'Encaissé : le paiement est créé à cette date (TVA au taux saisi à la réception) et le % payé VEFA avance. Impayé : le montant reste à recouvrer, remise à nouveau possible.'
+      break
+
+    case 'titleTracking':
+      select(
+        'status',
+        'Étape foncière',
+        ['MOTHER_ONLY', 'SPLIT_REQUESTED', 'SPLIT_REGISTERED', 'TRANSFERRED'].map(
+          (x) => [x, titleStatusLabel(x)] as [string, string],
+        ),
+        titleRow?.status || (r?.u.tf_individuel ? 'SPLIT_REGISTERED' : 'MOTHER_ONLY'),
+      )
+      add('tf_individuel', 'TF individuel', titleRow?.tf_individuel || r?.u.tf_individuel, true)
+      add('quote_part_numerator', 'Quote-part · numérateur (ex. 125)', titleRow?.quote_part_numerator, true, 'number')
+      add('quote_part_denominator', 'Quote-part · dénominateur (ex. 10000)', titleRow?.quote_part_denominator, true, 'number')
+      add('split_requested_at', 'Éclatement demandé le', titleRow?.split_requested_at, true, 'date')
+      add('split_registered_at', 'Éclatement enregistré le', titleRow?.split_registered_at, true, 'date')
+      add('requisition_no', 'Réquisition ANCFCC', titleRow?.requisition_no, true)
+      add('conservation', 'Conservation foncière', titleRow?.conservation, true)
+      add('note', 'Note', titleRow?.note, true)
+      add('reason', 'Motif (correction / retour TF mère)', '', true)
+      note =
+        'TF mère du programme : ' + (r?.p.tf_mere || '') + '. ' + TITLE_NOTICE +
+        ' La somme des quote-parts du programme ne peut pas dépasser 100 %.'
+      break
+    case 'titleEvent':
+      select(
+        'kind',
+        'Événement',
+        TITLE_EVENT_KINDS.map((x) => [x, titleEventLabel(x)] as [string, string]),
+        entity || 'NOTE',
+      )
+      date('event_at', 'Date de l’événement', today(), false)
+      add('reference', 'Référence (réquisition, acte…)', '', true)
+      add('note', 'Note', '', true)
+      note = 'Journal foncier du lot, en lecture seule après saisie. ' + TITLE_NOTICE
+      break
+    case 'documentTemplate':
+      add('name', 'Nom du modèle', templateRow?.name)
+      select(
+        'kind',
+        'Type de document',
+        DOCUMENT_KINDS.map((x) => [x, documentKindLabel(x)] as [string, string]),
+        templateRow?.kind || 'FUND_CALL',
+      )
+      select(
+        'language',
+        'Langue',
+        ['FR', 'AR', 'BILINGUAL'].map((x) => [x, documentLanguageLabel(x)] as [string, string]),
+        templateRow?.language || 'FR',
+      )
+      add('title', 'Titre (variables acceptées)', templateRow?.title)
+      list.push({ key: 'body', title: 'Corps du modèle', type: 'textarea', value: templateRow?.body })
+      select('is_active', 'Modèle actif', status, templateRow?.is_active === false ? 'no' : 'yes')
+      note =
+        DOCUMENT_NOTICE +
+        ' Variables : ' +
+        documentKeys.map((x) => '{' + x + '}').join(', ') +
+        '. Sans modèle actif du type et de la langue choisis, le modèle intégré FR/AR est utilisé.'
+      break
+    case 'generateDocument':
+      select(
+        'kind',
+        'Type de document',
+        DOCUMENT_KINDS.map((x) => [x, documentKindLabel(x)] as [string, string]),
+        entity || 'BALANCE_STATEMENT',
+      )
+      select(
+        'language',
+        'Langue',
+        ['FR', 'AR', 'BILINGUAL'].map((x) => [x, documentLanguageLabel(x)] as [string, string]),
+        'BILINGUAL',
+      )
+      list.push({
+        key: 'template_id',
+        title: 'Modèle du promoteur (vide = modèle actif ou intégré)',
+        optional: true,
+        opts: data.documentTemplates
+          .filter((x) => x.is_active)
+          .map((x) => [x.id, x.name + ' · ' + documentKindLabel(x.kind) + ' · ' + documentLanguageLabel(x.language)] as [string, string]),
+      })
+      select('shared_with_buyer', 'Partager au portail acquéreur', status, 'yes')
+      note = DOCUMENT_NOTICE
+      break
+    case 'cancelGeneratedDocument':
+      add('reason', 'Motif de l’annulation')
+      note =
+        'Document ' + (generatedRow?.reference || '') +
+        ' : l’annulation le retire du portail ; le texte figé et son empreinte restent au journal.'
+      break
+    case 'shareGeneratedDocument':
+      select('shared', 'Visible au portail acquéreur', status, entity === 'no' ? 'no' : 'yes')
+      note = 'Document ' + (generatedRow?.reference || '') + ' · ' + (generatedRow?.title || '')
+      break
+    case 'portalAccess':
+      number('duration_days', 'Durée de validité du lien (jours)', rules.portal_access_days)
+      note =
+        'Lien personnel pour ' + (r?.client || 'l’acquéreur') +
+        ' : affiché une seule fois après création, à transmettre par votre canal habituel. Seule son empreinte est conservée ; un nouvel accès révoque l’ancien. L’acquéreur devra accepter la notice loi 09-08 (version ' +
+        rules.privacy_notice_version + ') avant de voir son dossier.'
+      break
+    case 'revokePortalAccess':
+      add('reason', 'Motif de la révocation')
+      note = 'Le lien portail cessera immédiatement de fonctionner.'
+      break
+    case 'portalRequestReply':
+      select(
+        'status',
+        'Traitement',
+        [
+          ['IN_PROGRESS', 'En traitement'],
+          ['RESOLVED', 'Résolue'],
+          ['CLOSED', 'Clôturée'],
+        ],
+        portalRequestRow?.status === 'OPEN' ? 'IN_PROGRESS' : portalRequestRow?.status,
+      )
+      list.push({ key: 'response', title: 'Réponse visible au portail', type: 'textarea', value: portalRequestRow?.response })
+      note =
+        (portalRequestRow ? portalRequestRow.subject + ' — ' + portalRequestRow.body : '') +
+        ' Aucun envoi externe : la réponse est lue dans le portail.'
+      break
+    case 'clientContact':
+      add('phone', 'Téléphone', clientRow?.phone, true)
+      add('email', 'E-mail', clientRow?.email, true, 'email')
+      note = 'Coordonnées de ' + (clientRow?.name || 'l’acquéreur') + '.'
+      break
+    case 'setClientCin':
+      add('cin', 'Numéro de CIN', '', false, 'password')
+      note =
+        PRIVACY_NOTICE +
+        ' Affichage ensuite masqué : ' + (clientRow?.cin_masked || 'aucune CIN enregistrée') + '.'
+      break
+    case 'clearClientCin':
+      add('reason', 'Motif de l’effacement')
+      note = 'La CIN chiffrée (' + (clientRow?.cin_masked || '') + ') sera définitivement effacée ; l’effacement est journalisé.'
+      break
+    case 'revealClientCin':
+      add('reason', 'Motif de la révélation (journalisé)')
+      note =
+        'Révélation réservée ADMIN, DAF et JURIDIQUE, affichée une seule fois et journalisée sans la valeur. CIN masquée : ' +
+        (clientRow?.cin_masked || 'aucune') + '.'
+      break
+    case 'recordConsent':
+      select(
+        'purpose',
+        'Finalité',
+        CONSENT_PURPOSES.map((x) => [x, consentPurposeLabel(x)] as [string, string]),
+        entity || 'SALE_MANAGEMENT',
+      )
+      select(
+        'status',
+        'Consentement',
+        [
+          ['GRANTED', 'Accordé'],
+          ['WITHDRAWN', 'Retiré'],
+        ],
+        'GRANTED',
+      )
+      add('note', 'Note (canal, pièce…)', '', true)
+      note =
+        'Consentement horodaté de ' + (clientRow?.name || 'l’acquéreur') +
+        ', notice version ' + rules.privacy_notice_version + '. Le dernier événement par finalité fait foi.'
+      break
+    case 'exportClientData':
+      note =
+        'Export JSON des données de ' + (clientRow?.name || 'l’acquéreur') +
+        ' (dossiers, consentements, demandes, documents ; CIN masquée uniquement). L’export est journalisé.'
+      break
+    case 'anonymizeClient':
+      add('reason', 'Motif (demande de l’acquéreur, fin de conservation…)')
+      select('confirm', 'Je confirme l’anonymisation définitive', status, 'no')
+      note =
+        'Réservé à l’administrateur. Refusé si un dossier est en cours. Nom, coordonnées et CIN sont effacés, le portail est révoqué et les consentements retirés ; les montants et actes restent pour la comptabilité.'
       break
     case 'import':
       list.push(projectInput)
@@ -936,6 +1144,71 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         }),
       )
     }
+
+    if (k === 'titleTracking' || k === 'titleEvent') {
+      payload.unit_id = r!.u.id
+      delete payload.id
+      for (const name of ['quote_part_numerator', 'quote_part_denominator'])
+        payload[name] = v[name] ? Number(v[name]) : null
+    }
+    if (k === 'documentTemplate') {
+      if (id) payload.id = id
+      else delete payload.id
+      payload.is_active = v.is_active === 'yes'
+    }
+    if (k === 'generateDocument') {
+      payload.deal_id = deal!.id
+      delete payload.id
+      if (!v.template_id) delete payload.template_id
+      payload.shared_with_buyer = v.shared_with_buyer === 'yes'
+    }
+    if (k === 'shareGeneratedDocument') payload.shared = v.shared === 'yes'
+    if (k === 'portalAccess') {
+      payload.deal_id = deal!.id
+      delete payload.id
+      payload.duration_days = v.duration_days ? Number(v.duration_days) : null
+    }
+    if (k === 'recordConsent') {
+      payload.client_id = id || deal!.client_id
+      delete payload.id
+    }
+    if (['clientContact', 'setClientCin', 'clearClientCin', 'revealClientCin', 'exportClientData', 'anonymizeClient'].includes(k))
+      payload.id = id || deal!.client_id
+    if (k === 'anonymizeClient') payload.confirm = v.confirm === 'yes'
+    for (const name of ['portal_access_days', 'title_alert_days'])
+      if (v[name]) payload[name] = Number(v[name])
+    // Résultats affichés une seule fois dans la fenêtre, sans fermeture :
+    // jeton portail, CIN révélée, export téléchargé, document généré.
+    if (['portalAccess', 'revealClientCin', 'exportClientData', 'generateDocument'].includes(k)) {
+      if (working) return
+      setWorking(true)
+      setIssue('')
+      try {
+        const value = await (await send('actions', payload)).json()
+        if (k === 'portalAccess') {
+          setResultTitle('Lien portail — à transmettre maintenant, il ne sera plus affiché')
+          setResultText(location.origin + value.path + '\nValable jusqu’au ' + String(value.expires_at).slice(0, 10))
+        } else if (k === 'revealClientCin') {
+          setResultTitle('CIN révélée — affichage unique, journalisé')
+          setResultText(value.cin)
+        } else if (k === 'exportClientData') {
+          downloadBlob(
+            new Blob([JSON.stringify(value.export_data, null, 2)], { type: 'application/json' }),
+            'export-acquereur-' + value.id + '.json',
+          )
+          setResultTitle('Export téléchargé')
+          setResultText('Export JSON des données de l’acquéreur téléchargé et journalisé.')
+        } else {
+          setResultTitle(value.reference + ' · ' + value.document_title)
+          setResultText(value.document_body + '\n\nSHA-256 · ' + value.sha256)
+        }
+      } catch (e) {
+        setIssue((e as Error).message)
+      } finally {
+        setWorking(false)
+      }
+      return
+    }
     await save(payload)
   }
   const detail = k === 'detail'
@@ -1104,6 +1377,19 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                 </label>
               </div>
             )}
+            {resultText && (
+              <div className="notice" role="status">
+                <strong>{resultTitle}</strong>
+                <pre className="documentBody">{resultText}</pre>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void navigator.clipboard?.writeText(resultText)}
+                >
+                  Copier
+                </button>
+              </div>
+            )}
             {failure && (
               <p className="failure" role="alert">
                 {failure}
@@ -1113,8 +1399,8 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
               <button className="btn" type="button" onClick={close}>
                 Annuler
               </button>
-              <button type="submit" className="btn primary" disabled={busy || inspecting}>
-                {busy
+              <button type="submit" className="btn primary" disabled={busy || inspecting || working}>
+                {busy || working
                   ? 'Traitement…'
                   : k === 'approveDevice'
                     ? 'Autoriser'

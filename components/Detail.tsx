@@ -15,6 +15,9 @@ import { can, dateFR, label, money, fmt } from '../lib/shared'
 import { stat, type Row, type Act } from '../lib/model'
 import { VEFA_NOTICE } from '../lib/vefa'
 import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
+import { TITLE_NOTICE, quotePartText, titleEventLabel, titleStatusLabel } from '../lib/titles'
+import { documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
+import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -277,6 +280,215 @@ function VefaSection({ row: r }: { row: Row }) {
     </section>
   )
 }
+
+function TitleSection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const title = data.titles.find((x) => x.unit_id === r.u.id)
+  const events = data.titleEvents.filter((x) => x.unit_id === r.u.id)
+  const mortgage = data.mortgages.find((m) => m.unit_id === r.u.id)
+  const alerts = data.titleAlerts.filter((a) => a.unit_id === r.u.id)
+  const quote =
+    title?.quote_part_numerator && title?.quote_part_denominator
+      ? quotePartText({
+          numerator: title.quote_part_numerator,
+          denominator: title.quote_part_denominator,
+        })?.text
+      : null
+  return (
+    <section>
+      <h3>Suivi TF & mainlevées</h3>
+      <Pair title="TF mère" value={r.p.tf_mere} />
+      <Pair title="Étape foncière" value={titleStatusLabel(title?.status || 'MOTHER_ONLY')} />
+      <Pair title="TF individuel" value={title?.tf_individuel || r.u.tf_individuel} />
+      <Pair title="Quote-part" value={quote} />
+      <Pair title="Éclatement demandé" value={title?.split_requested_at ? dateFR(title.split_requested_at) : null} />
+      <Pair title="Éclatement enregistré" value={title?.split_registered_at ? dateFR(title.split_registered_at) : null} />
+      <Pair title="Réquisition ANCFCC" value={title?.requisition_no} />
+      <Pair title="Conservation" value={title?.conservation} />
+      <Pair title="Hypothèque" value={label(r.u.mortgage_status)} />
+      {mortgage && (
+        <>
+          <Pair title="Banque" value={mortgage.bank} />
+          <Pair title="Référence hypothèque" value={mortgage.reference} />
+          <Pair title="Mainlevée demandée" value={mortgage.requested_at ? dateFR(mortgage.requested_at) : null} />
+          <Pair title="Mainlevée reçue" value={mortgage.released_at ? dateFR(mortgage.released_at) : null} />
+        </>
+      )}
+      {alerts.map((a, i) => (
+        <p className="notice" key={i}>
+          {a.message}
+        </p>
+      ))}
+      {events.slice(0, 8).map((e) => (
+        <div className="listline" key={e.id}>
+          <div>
+            <strong>{titleEventLabel(e.kind)}</strong>
+            <small>
+              {dateFR(e.event_at)}
+              {e.reference ? ' · ' + e.reference : ''}
+              {e.note ? ' · ' + e.note : ''}
+            </small>
+          </div>
+        </div>
+      ))}
+      {!preview && can(role, 'JURIDIQUE') && (
+        <div className="actions">
+          <button className="btn primary" onClick={() => open('titleTracking', r)}>
+            <Pencil /> Suivi TF / éclatement
+          </button>
+          <button className="btn" onClick={() => open('titleEvent', r)}>
+            <Plus /> Événement foncier
+          </button>
+          <button className="btn" onClick={() => open('mortgage', r)}>
+            Hypothèque et mainlevée
+          </button>
+        </div>
+      )}
+      <small className="notice">{TITLE_NOTICE}</small>
+    </section>
+  )
+}
+
+function BuyerSection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const d = r.d
+  if (!d) return null
+  const client = data.clients.find((c) => c.id === d.client_id)
+  const access = data.portalAccess.find((a) => a.deal_id === d.id && a.status === 'ACTIVE')
+  const requests = data.portalRequests.filter((x) => x.deal_id === d.id)
+  const documents = data.generatedDocuments.filter((x) => x.deal_id === d.id)
+  const consents = data.consents.filter((c) => c.client_id === d.client_id)
+  const latestConsent = (purpose: string) => consents.find((c) => c.purpose === purpose)
+  const staff = !preview && can(role, 'DAF', 'JURIDIQUE')
+  return (
+    <section>
+      <h3>Acquéreur, portail & documents FR/AR</h3>
+      <Pair title="Téléphone" value={client?.phone} />
+      <Pair title="E-mail" value={client?.email} />
+      <Pair title="CIN (masquée)" value={client?.cin_masked || 'Non enregistrée'} />
+      <Pair
+        title="Portail acquéreur"
+        value={
+          access
+            ? 'Actif jusqu’au ' + dateFR(access.expires_at) + ' · ' + access.access_count + ' accès'
+            : 'Aucun accès actif'
+        }
+      />
+      {['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING'].map((purpose) => {
+        const consent = latestConsent(purpose)
+        return (
+          <Pair
+            key={purpose}
+            title={consentPurposeLabel(purpose)}
+            value={
+              consent
+                ? label(consent.status) + ' · ' + dateFR(consent.created_at) + ' · notice ' + consent.notice_version
+                : 'Non recueilli'
+            }
+          />
+        )
+      })}
+      {requests.slice(0, 6).map((req) => (
+        <div className="listline" key={req.id}>
+          <div>
+            <strong>
+              {label(req.kind)} · {req.subject}
+            </strong>
+            <small>
+              {dateFR(req.created_at)} · {req.body}
+              {req.response ? ' · Réponse : ' + req.response : ''}
+            </small>
+          </div>
+          <span className="badge">{label(req.status)}</span>
+          {!preview && can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL') && req.status !== 'CLOSED' && (
+            <button className="btn" onClick={() => open('portalRequestReply', r, req.id)}>
+              Répondre
+            </button>
+          )}
+        </div>
+      ))}
+      {documents.slice(0, 8).map((doc) => (
+        <details className="notice" key={doc.id}>
+          <summary>
+            {doc.reference} · {documentKindLabel(doc.kind)} · {documentLanguageLabel(doc.language)} ·{' '}
+            {label(doc.status)}
+            {doc.shared_with_buyer ? ' · partagé au portail' : ''}
+          </summary>
+          <p>
+            <strong>{doc.title}</strong>
+          </p>
+          <pre
+            className="documentBody"
+            dir={doc.language === 'AR' ? 'rtl' : 'ltr'}
+            lang={doc.language === 'AR' ? 'ar' : 'fr'}
+          >
+            {doc.body}
+          </pre>
+          <small>SHA-256 · {doc.sha256_hash}</small>
+          {staff && doc.status === 'ISSUED' && (
+            <div className="actions">
+              <button
+                className="btn"
+                onClick={() => open('shareGeneratedDocument', r, doc.id, doc.shared_with_buyer ? 'no' : 'yes')}
+              >
+                {doc.shared_with_buyer ? 'Retirer du portail' : 'Partager au portail'}
+              </button>
+              <button className="btn danger" onClick={() => open('cancelGeneratedDocument', r, doc.id)}>
+                Annuler
+              </button>
+            </div>
+          )}
+        </details>
+      ))}
+      {staff && (
+        <div className="actions">
+          <button className="btn" onClick={() => open('clientContact', r, d.client_id)}>
+            Coordonnées
+          </button>
+          <button className="btn" onClick={() => open('setClientCin', r, d.client_id)}>
+            {client?.has_cin ? 'Remplacer la CIN' : 'Enregistrer la CIN'}
+          </button>
+          {client?.has_cin && (
+            <>
+              <button className="btn" onClick={() => open('revealClientCin', r, d.client_id)}>
+                Révéler la CIN
+              </button>
+              <button className="btn danger" onClick={() => open('clearClientCin', r, d.client_id)}>
+                Effacer la CIN
+              </button>
+            </>
+          )}
+          <button className="btn" onClick={() => open('recordConsent', r, d.client_id)}>
+            Consentement 09-08
+          </button>
+          {d.status !== 'CANCELLED' && (
+            <button className="btn primary" onClick={() => open('portalAccess', r)}>
+              {access ? 'Renouveler le lien portail' : 'Créer le lien portail'}
+            </button>
+          )}
+          {access && (
+            <button className="btn danger" onClick={() => open('revokePortalAccess', r, access.id)}>
+              Révoquer le portail
+            </button>
+          )}
+          <button className="btn primary" onClick={() => open('generateDocument', r)}>
+            <Plus /> Document FR/AR
+          </button>
+          <button className="btn" onClick={() => open('exportClientData', r, d.client_id)}>
+            Export 09-08
+          </button>
+          {role === 'ADMIN' && !client?.anonymized_at && (
+            <button className="btn danger" onClick={() => open('anonymizeClient', r, d.client_id)}>
+              Anonymiser
+            </button>
+          )}
+        </div>
+      )}
+      <small className="notice">{PRIVACY_NOTICE}</small>
+    </section>
+  )
+}
+
 export default function Detail({ row: r }: { row: Row }) {
   const { open, role, data, rows, preview, page } = useApp()
   const { d, a, u } = r,
@@ -360,6 +572,7 @@ export default function Detail({ row: r }: { row: Row }) {
               </button>
             )}
           </div>
+          <TitleSection row={r} />
           <SalesSection row={r} />
           <ComplianceSection row={r} />
           {extras('units', u)}
@@ -667,6 +880,8 @@ export default function Detail({ row: r }: { row: Row }) {
             </section>
           )}
           <VefaSection row={r} />
+          <TitleSection row={r} />
+          <BuyerSection row={r} />
           <ComplianceSection row={r} />
           <SalesSection row={r} />
           {extras('deals', d)}

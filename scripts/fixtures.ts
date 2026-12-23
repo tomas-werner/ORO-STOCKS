@@ -27,6 +27,13 @@ import {
   dealInstallments,
   bankRemittances,
   cheques,
+  unitTitles,
+  titleEvents,
+  documentTemplates,
+  generatedDocuments,
+  portalAccess,
+  portalRequests,
+  privacyConsents,
 } from '../db/schema'
 import { scheduleAmounts } from '../lib/vefa'
 import { asCents } from '../lib/shared'
@@ -431,6 +438,89 @@ export async function seed(dir: string) {
         .update(cheques)
         .set({ status: 'REMITTED', remittance_id: remittance.id, remitted_at: past(2) })
         .where(sql`${cheques.id} = ${remitted.id}`)
+    }
+
+    // Lot 5 (fictif) : quote-parts du premier programme, événement foncier,
+    // modèle et document FR/AR, accès portail, demande SAV et consentement.
+    // Aucune CIN fictive chiffrée : la clé reste hors démonstration.
+    const firstProjectUnits = us.filter((u) => u.project_id === ps[0].id)
+    for (const [i, unit] of firstProjectUnits.entries())
+      await tx
+        .update(unitTitles)
+        .set({
+          quote_part_numerator: 100 + i,
+          quote_part_denominator: 10000,
+          conservation: 'Conservation fictive',
+          updated_by: admin.id,
+        })
+        .where(sql`${unitTitles.unit_id} = ${unit.id}`)
+    if (firstProjectUnits[0])
+      await tx.insert(titleEvents).values({
+        ...base,
+        unit_id: firstProjectUnits[0].id,
+        kind: 'NOTE',
+        event_at: past(15),
+        reference: 'Exemple fictif',
+        note: 'Suivi TF de démonstration : éclatement et quote-part fictifs.',
+        created_by: admin.id,
+      })
+    await tx.insert(documentTemplates).values({
+      ...base,
+      name: 'Relevé de solde Atlas (fictif)',
+      kind: 'BALANCE_STATEMENT',
+      language: 'BILINGUAL',
+      title: 'Relevé de solde {reference} — lot {lot} / كشف الرصيد {reference} — القطعة {lot}',
+      body:
+        '{societe}\n\nRelevé de solde au {date} — {acquereur}, lot {lot}, {projet}.\nPrix : {prix} MAD · payé : {paye} MAD · solde : {solde} MAD.\n\n———\n\nكشف الرصيد بتاريخ {date} — {acquereur}، القطعة {lot}، {projet}.\nالثمن: {prix} درهم · المؤدى: {paye} درهم · الرصيد: {solde} درهم.',
+      created_by: admin.id,
+      updated_by: admin.id,
+    })
+    if (demoDeals.length) {
+      const demoDeal = demoDeals[0].deal
+      const body =
+        'Atlas Promotion\n\nRelevé de solde fictif de démonstration, sans valeur contractuelle.'
+      await tx.insert(generatedDocuments).values({
+        ...base,
+        deal_id: demoDeal.id,
+        kind: 'BALANCE_STATEMENT',
+        language: 'BILINGUAL',
+        reference: 'DOC-' + today().slice(0, 4) + '-0001',
+        title: 'Relevé de solde fictif / كشف رصيد تجريبي',
+        body,
+        sha256_hash: createHash('sha256').update(body).digest('hex'),
+        shared_with_buyer: true,
+        issued_by: admin.id,
+      })
+      const [access] = await tx
+        .insert(portalAccess)
+        .values({
+          ...base,
+          deal_id: demoDeal.id,
+          client_id: demoDeal.client_id,
+          token_hash: createHash('sha256').update(randomUUID()).digest('hex'),
+          expires_at: new Date(Date.now() + 90 * 86400000).toISOString(),
+          consent_at: new Date().toISOString(),
+          created_by: admin.id,
+        })
+        .returning()
+      await tx.insert(privacyConsents).values({
+        ...base,
+        client_id: demoDeal.client_id,
+        purpose: 'PORTAL',
+        status: 'GRANTED',
+        source: 'PORTAL',
+        notice_version: defaultSettings.privacy_notice_version,
+        note: 'Consentement fictif de démonstration.',
+      })
+      await tx.insert(portalRequests).values({
+        ...base,
+        deal_id: demoDeal.id,
+        client_id: demoDeal.client_id,
+        portal_access_id: access.id,
+        kind: 'SAV',
+        subject: 'Question fictive sur la livraison',
+        body: 'Exemple fictif de demande SAV depuis le portail acquéreur.',
+      })
     }
     return admin
   })

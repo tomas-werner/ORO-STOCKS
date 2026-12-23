@@ -322,6 +322,63 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      {(data.titleAlerts.length > 0 ||
+        data.portalRequests.some((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')) &&
+        can(role, 'DAF', 'JURIDIQUE') && (
+          <section className="panel attention">
+            <div className="panelTop">
+              <h2>
+                TF, mainlevées & portail acquéreur{' '}
+                <span className="counter">
+                  {data.titleAlerts.length +
+                    data.portalRequests.filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                      .length}
+                </span>
+              </h2>
+              <button className="link" onClick={() => go('settings', 'titles')}>
+                Suivi TF & alertes
+              </button>
+            </div>
+            <div className="priority">
+              {data.titleAlerts.slice(0, 4).map((a, i) => {
+                const row = a.unit_id ? rows.units.find((r) => r.u.id === a.unit_id) : undefined
+                return (
+                  <button key={'t' + i} onClick={() => (row ? open('detail', row) : go('settings', 'titles'))}>
+                    <div className="flex-1 min-w-0">
+                      <strong>{a.message}</strong>
+                      <small>Éclatement, TF individuel, quote-parts et mainlevées, lot par lot.</small>
+                    </div>
+                    <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                      {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                )
+              })}
+              {data.portalRequests
+                .filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                .slice(0, 4)
+                .map((req) => {
+                  const row = rows.deals.find((r) => r.d?.id === req.deal_id)
+                  return (
+                    <button key={req.id} onClick={() => (row ? open('detail', row) : go('settings', 'portal'))}>
+                      <div className="flex-1 min-w-0">
+                        <strong>
+                          Demande portail · {req.subject}
+                        </strong>
+                        <small>
+                          {row?.u.lot_code} · {row?.client} · {label(req.status)}
+                        </small>
+                      </div>
+                      <span className="badge waiting">SAV</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  )
+                })}
+            </div>
+          </section>
+        )}
       <div className="twocol">
         <section className="panel">
           <div className="panelTop">

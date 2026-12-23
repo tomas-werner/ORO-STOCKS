@@ -37,6 +37,17 @@ const settings = z
     CHECK_PDF_ID: required,
     CHECK_PDF_VERSION: z.coerce.number().int().positive(),
     CHECK_PDF_SHA256: z.string().regex(/^[0-9a-f]{64}$/),
+    // Loi 09-08 : clé de chiffrement CIN (32 octets base64), facultative au
+    // démarrage mais obligatoire avant d'enregistrer une CIN. Jamais commitée.
+    CIN_ENCRYPTION_KEY: z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'CIN_ENCRYPTION_KEY: 32 octets base64')
+      .optional(),
+    CIN_ENCRYPTION_KEY_ID: z.string().trim().min(1).max(40).optional(),
+    CIN_ENCRYPTION_KEY_PREVIOUS: z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'CIN_ENCRYPTION_KEY_PREVIOUS: 32 octets base64')
+      .optional(),
     PG_POOL_SIZE: z.coerce.number().int().min(1).max(50).default(5),
     PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
   })

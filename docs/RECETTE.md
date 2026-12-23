@@ -35,6 +35,7 @@
 | Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
 | Production | Contrôles de séparation des secrets, adresses PostgreSQL, HTTPS, préparation isolée et refus du droit de suppression |
 | Journal | Tentatives de suppression et de vidage rejetées |
+| TF, portail, documents, 09-08 | Éclatement et quote-part exacte plafonnée à 100 %, journal foncier, CIN chiffrée/masquée/révélée selon les rôles, consentement portail puis avancement/échéances/documents/SAV, lien révoqué et expiré refusés, document bilingue figé SHA-256 partagé puis annulé, export masqué et anonymisation refusée si dossier actif (tests/lot5.test.ts) |
 | Navigateur | Six onglets consultés. Filtre de projet de 96 à 24 lots, 5 dossiers en retard. Ajout d’un lot temporaire, brouillon commercial, retrait du disponible et lecture par le service juridique |
 
 Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune alerte après correction des dépendances transitoires d’ExcelJS. Ce résultat ne remplace pas un audit de sécurité de l’application.

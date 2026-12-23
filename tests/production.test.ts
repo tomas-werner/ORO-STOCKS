@@ -23,6 +23,12 @@ const cfg = {
 }
 test('Production isolée des secrets de préparation et des modes de démonstration', () => {
   assert.equal(runtimeSettings(cfg).PORT, 3000)
+  // Loi 09-08 : clé CIN facultative au démarrage, format strict si présente.
+  assert.ok(
+    runtimeSettings({ ...cfg, CIN_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
+      .CIN_ENCRYPTION_KEY,
+  )
+  assert.throws(() => runtimeSettings({ ...cfg, CIN_ENCRYPTION_KEY: 'trop-court' }))
   for (const change of [
     { DIRECT_URL: direct },
     { PS_DEMO: '1' },

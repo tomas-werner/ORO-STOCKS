@@ -1,14 +1,16 @@
-ORO-STOCKS 1.4.0 — lot 4 encaissements, branche oro-stocks-production
+ORO-STOCKS 1.5.0 — lot 5 différenciation, branche oro-stocks-production
 Vérification locale du 22/12/2026 (PostgreSQL embarqué, utilisateur non privilégié)
 
 - typecheck : OK
-- tests : 83/83 OK, dont tests/cheques.test.ts 8/8 (migration 008 appliquée :
-  chèques/effets en portefeuille avec échéances, plafond paiements +
-  portefeuille <= prix convenu, anti-doublon numéro/banque, remises en
-  banque RB-AAAA-NNNN et annulation, encaissement créant le paiement avec
-  TVA, impayé et re-remise, couverture VEFA sans double appel, reste à
-  recouvrer ventilé, alertes paramétrables, rôles)
-- build Next.js : OK
+- tests : 92/92 OK, dont tests/lot5.test.ts 9/9 (migration 009 appliquée :
+  suivi TF lot par lot et quote-part exacte plafonnée à 100 %, journal
+  foncier, CIN AES-256-GCM masquée et révélation journalisée selon les
+  rôles, consentements loi 09-08, portail acquéreur FR/AR par jeton haché
+  avec SAV, révocation et expiration, documents FR/AR figés SHA-256
+  partagés au portail, export masqué et anonymisation, réglages
+  paramétrables ; timeout du test événements relevé à 60 s, démarrage
+  PostgreSQL + 9 migrations dépassant l'ancien seuil de 10 s)
+- build Next.js : OK (routes /api/portal et /portail/[token] incluses)
 - check:access : OK (cinq rôles, import, révocation)
 - check:preview : OK (présentation autonome ; Chrome absent localement,
   interactif en CI)

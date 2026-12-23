@@ -26,12 +26,22 @@ import {
   prenotations,
   bankRemittances,
   cheques,
+  unitTitles,
+  titleEvents,
+  documentTemplates,
+  generatedDocuments,
+  portalAccess,
+  portalRequests,
+  privacyConsents,
 } from '../../db/schema'
 import { sweepReservations } from './reservations'
 import type { Tx, Actor } from './db'
 import { asCents, can, today } from '../shared'
 import { paidPercent, vefaAlerts } from '../vefa'
 import { allocateCover, collectionAlerts, collectionTotals, isLiveCheque, recoveryFor } from '../cheques'
+import { titleAlerts } from '../titles'
+import { maskCin } from '../privacy'
+import { cinEncryptionConfigured } from './privacy'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -359,6 +369,135 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
       }
     : null
 
+  // --- Lot 5 TF, portail, documents FR/AR, loi 09-08 -----------------------
+  // Suivi TF visible de tous (le TF individuel l'était déjà) ; événements
+  // fonciers, documents, consentements et journal d'accès réservés aux
+  // rôles métier ; demandes portail aussi au commercial (SAV).
+  const titleList = await tx
+    .select()
+    .from(unitTitles)
+    .where(eq(unitTitles.tenant_id, t))
+    .orderBy(asc(unitTitles.created_at))
+    .limit(5000)
+  const titleEventList = commercial
+    ? []
+    : await tx
+        .select()
+        .from(titleEvents)
+        .where(eq(titleEvents.tenant_id, t))
+        .orderBy(desc(titleEvents.event_at), desc(titleEvents.created_at))
+        .limit(1000)
+  const mortgageList = vault
+    ? await tx
+        .select()
+        .from(encumbrances)
+        .where(eq(encumbrances.tenant_id, t))
+        .orderBy(desc(encumbrances.released_at))
+    : []
+  const titleAlertList = titleAlerts({
+    day: today(),
+    alertDays: settings.title_alert_days,
+    projects: projectList,
+    units: source,
+    titles: titleList,
+    encumbrances: mortgageList,
+  }).filter((a) => !commercial || a.kind === 'TITLE_MISSING_SOLD')
+  const documentRole = can(role, 'DAF', 'COMPTABLE', 'JURIDIQUE')
+  const templateList = documentRole
+    ? await tx
+        .select()
+        .from(documentTemplates)
+        .where(eq(documentTemplates.tenant_id, t))
+        .orderBy(desc(documentTemplates.updated_at))
+        .limit(200)
+    : []
+  const generatedList = documentRole
+    ? await tx
+        .select()
+        .from(generatedDocuments)
+        .where(eq(generatedDocuments.tenant_id, t))
+        .orderBy(desc(generatedDocuments.created_at))
+        .limit(500)
+    : []
+  const portalRole = can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+  const portalAccessList = portalRole
+    ? await tx
+        .select({
+          id: portalAccess.id,
+          deal_id: portalAccess.deal_id,
+          client_id: portalAccess.client_id,
+          status: portalAccess.status,
+          expires_at: portalAccess.expires_at,
+          last_access_at: portalAccess.last_access_at,
+          access_count: portalAccess.access_count,
+          consent_at: portalAccess.consent_at,
+          revoked_at: portalAccess.revoked_at,
+          revoke_reason: portalAccess.revoke_reason,
+          created_at: portalAccess.created_at,
+        })
+        .from(portalAccess)
+        .where(eq(portalAccess.tenant_id, t))
+        .orderBy(desc(portalAccess.created_at))
+        .limit(1000)
+    : []
+  const portalRequestList = portalRole
+    ? await tx
+        .select()
+        .from(portalRequests)
+        .where(eq(portalRequests.tenant_id, t))
+        .orderBy(desc(portalRequests.created_at))
+        .limit(1000)
+    : []
+  const consentList = can(role, 'DAF', 'JURIDIQUE')
+    ? await tx
+        .select()
+        .from(privacyConsents)
+        .where(eq(privacyConsents.tenant_id, t))
+        .orderBy(desc(privacyConsents.created_at))
+        .limit(1000)
+    : []
+  const privacyJournal = can(role, 'DAF', 'JURIDIQUE')
+    ? await tx
+        .select({
+          id: logs.id,
+          entity: logs.entity,
+          record_id: logs.record_id,
+          actor: users.name,
+          action: logs.action,
+          created_at: logs.created_at,
+          details: logs.details,
+        })
+        .from(logs)
+        .leftJoin(users, and(eq(users.id, logs.actor_id), eq(users.tenant_id, t)))
+        .where(
+          and(
+            eq(logs.tenant_id, t),
+            sql`${logs.action} LIKE 'CIN\_%' OR ${logs.action} LIKE 'PRIVACY\_%' OR ${logs.action} LIKE 'PORTAL\_%'`,
+          ),
+        )
+        .orderBy(desc(logs.created_at))
+        .limit(200)
+    : []
+  // Acquéreurs : jamais le chiffré CIN au navigateur, seulement le masque.
+  const clientList = commercial
+    ? []
+    : (
+        await tx
+          .select({
+            id: clients.id,
+            tenant_id: clients.tenant_id,
+            name: clients.name,
+            phone: clients.phone,
+            email: clients.email,
+            cin_last2: clients.cin_last2,
+            cin_updated_at: clients.cin_updated_at,
+            anonymized_at: clients.anonymized_at,
+          })
+          .from(clients)
+          .where(eq(clients.tenant_id, t))
+      ).map((c) => ({ ...c, cin_masked: maskCin(c.cin_last2), has_cin: !!c.cin_last2 }))
+
+
   return {
     user,
     orgs,
@@ -366,19 +505,13 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     projects: projectList,
     units: unitList,
     notaries: notaryList.map((n) => (commercial ? { ...n, phone: null, email: null } : n)),
-    clients: commercial ? [] : await tx.select().from(clients).where(eq(clients.tenant_id, t)),
+    clients: clientList,
     deals: dealList,
     acts: actList,
     payments: finance
       ? await tx.select().from(payments).where(eq(payments.tenant_id, t)).orderBy(desc(payments.paid_at))
       : [],
-    mortgages: vault
-      ? await tx
-          .select()
-          .from(encumbrances)
-          .where(eq(encumbrances.tenant_id, t))
-          .orderBy(desc(encumbrances.released_at))
-      : [],
+    mortgages: mortgageList,
     fields: definitions.filter((f) => admin || !f.is_archived),
     views: await tx
       .select()
@@ -479,6 +612,15 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     recovery: recoveryList,
     collectionAlerts: collectionAlertList,
     collectionSummary,
+    titles: titleList,
+    titleEvents: titleEventList,
+    titleAlerts: titleAlertList,
+    documentTemplates: templateList,
+    generatedDocuments: generatedList,
+    portalAccess: portalAccessList,
+    portalRequests: portalRequestList,
+    consents: consentList,
+    privacyJournal,
     accessMode: mode(),
     audit,
     integrations: admin
@@ -492,6 +634,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           // Présence d'un fournisseur déclaré, sans secret. Lot 2 : les
           // relances restent préparées et journalisées, jamais envoyées.
           notifications: !!process.env.NOTIFICATION_PROVIDER,
+          cinEncryption: cinEncryptionConfigured(),
         }
       : null,
   }

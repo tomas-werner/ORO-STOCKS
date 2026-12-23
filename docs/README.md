@@ -31,7 +31,7 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
 - [x] Lot 4 encaissements : chèques et effets en portefeuille avec échéances,
       remises en banque (bordereaux), encaissement créant le paiement, impayés
       et reste à recouvrer ventilé.
-- [ ] Lot 5 différenciation : suivi TF lot par lot, portail acquéreur,
+- [x] Lot 5 différenciation : suivi TF lot par lot, portail acquéreur,
       documents FR/AR, CIN chiffrée et masquée (loi 09-08).
 - [ ] Lot 6 production : pagination serveur, contrôle PDF renforcé, nettoyage
       des orphelins, recette réelle, checklist déploiement, second facteur.
@@ -167,4 +167,71 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   audit, index partiel anti-doublon et déclencheurs de garde (transitions
   d'instrument et de remise, identité figée, plafond prix). Les
   sauvegardes antérieures au lot 4 restent restaurables (nouvelles tables
-  comptées à zéro) ; 27 tables au total.
+  comptées à zéro) ; 27 tables à ce stade, 34 après le lot 5.
+
+## TF, portail, documents FR/AR et loi 09-08 (lot 5)
+
+- Suivi TF lot par lot (fiche lot/dossier, Paramètres → Suivi TF &
+  mainlevées, écriture JURIDIQUE/ADMIN) : TF mère du programme, quote-part
+  exacte en fraction (ex. 125/10000, somme du programme jamais au-delà de
+  100 % en comparaison rationnelle), étapes TF mère seul → éclatement
+  demandé → TF individuel créé (synchronisé sur le lot) → transféré,
+  réquisition ANCFCC, conservation, journal foncier append-only
+  (éclatement, délivrance, transfert, hypothèque, mainlevée
+  demandée/reçue, prénotation). Alertes paramétrables par société
+  (`title_alert_days`, 30 j par défaut) : lot vendu/clôturé sans TF
+  individuel, éclatement ou mainlevée en attente, quote-parts au-delà de
+  100 % ou incomplètes. Suivi interne : il ne remplace ni le titre ni la
+  vérification auprès de la conservation et du notaire.
+- Portail acquéreur mobile FR/AR (RTL) à `/portail/<jeton>` : lien
+  personnel par dossier créé par DAF/JURIDIQUE depuis la fiche, affiché une
+  seule fois, seule l'empreinte SHA-256 est stockée, durée paramétrable
+  par société (`portal_access_days`, 90 j par défaut) ou par accès,
+  révocation immédiate, un seul accès actif par dossier (renouveler
+  révoque l'ancien). L'acquéreur accepte d'abord la notice loi 09-08
+  (version paramétrable `privacy_notice_version`) ; il voit ensuite
+  avancement chantier et photos de jalons (URL HTTPS saisie au constat),
+  échéancier, appels de fonds, paiements, chèques, actes, TF et
+  quote-part, documents partagés, et dépose des demandes SAV/document/
+  question auxquelles l'équipe répond dans l'outil. Montants exacts au
+  centime. Aucun envoi externe, aucun compte équipe pour l'acquéreur ;
+  compteur et dernier accès journalisés (au plus une écriture par heure).
+- Documents générés FR/AR depuis les modèles du promoteur (Paramètres →
+  Documents FR/AR, DAF/JURIDIQUE) ou les modèles intégrés : appel de
+  fonds, reçu de paiement, relevé de solde, confirmation de réservation,
+  document libre ; langue FR, AR (RTL) ou bilingue. Variables validées
+  ({societe}, {acquereur}, {lot}, {projet}, {ville}, {prix}, {paye},
+  {sequestre}, {solde}, {montant}, {echeance}, {date}, {reference},
+  {tf_mere}, {tf_individuel}, {quote_part}, {notaire}), montants exacts
+  au centime, référence DOC-AAAA-NNNN, texte figé à l'émission avec
+  empreinte SHA-256, partage portail réversible, annulation motivée qui
+  retire du portail. Génération DAF/COMPTABLE/JURIDIQUE depuis la fiche
+  dossier ; aucun envoi externe.
+- Loi 09-08 : CIN chiffrée au repos en AES-256-GCM (IV par acquéreur, AAD
+  société+acquéreur), clé uniquement par variable d'environnement serveur
+  `CIN_ENCRYPTION_KEY` (32 octets base64, `openssl rand -base64 32`),
+  jamais commitée ni envoyée au navigateur ; sans clé, la saisie est
+  refusée. Rotation : nouvelle clé + nouvel `CIN_ENCRYPTION_KEY_ID`,
+  ancienne clé dans `CIN_ENCRYPTION_KEY_PREVIOUS` le temps de re-chiffrer.
+  Affichage masqué partout (2 derniers caractères), révélation réservée
+  ADMIN/DAF/JURIDIQUE avec motif obligatoire et journal d'accès sans la
+  valeur (COMPTABLE et COMMERCIAL : masqué seul, le commercial ne voit pas
+  les acquéreurs). Consentements horodatés append-only par finalité
+  (gestion de la vente, portail, partage de documents, informations
+  commerciales), source équipe ou portail, version de notice. Export JSON
+  des données de l'acquéreur (CIN masquée uniquement) journalisé ;
+  anonymisation ADMIN confirmée, refusée si un dossier est en cours,
+  effaçant nom, coordonnées et CIN, révoquant le portail et retirant les
+  consentements. Paramètres → Loi 09-08 : CIN masquées, consentements et
+  journal d'accès. Textes et durées sont des réglages de départ à valider
+  par votre conseil, pas un avis juridique.
+- Migration `009_titles_portal_documents_privacy.sql` : 7 tables
+  (unit_titles, title_events, document_templates, generated_documents,
+  portal_access, portal_requests, privacy_consents), e-mail et CIN
+  chiffrée sur clients, photo de jalon, 3 réglages société, RLS (dont
+  politique de recherche du jeton portail par empreinte exacte), audit,
+  index partiels et déclencheurs de garde (transitions TF, journaux
+  append-only, document figé, accès et demandes portail). Reprise des
+  lots existants : une ligne de suivi TF par lot. Les sauvegardes
+  antérieures au lot 5 restent restaurables (nouvelles tables comptées à
+  zéro) ; 34 tables au total.

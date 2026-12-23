@@ -4,6 +4,9 @@ import { useApp } from './context'
 import { can, dateFR, label, money } from '../lib/shared'
 import { VEFA_NOTICE } from '../lib/vefa'
 import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
+import { TITLE_NOTICE, quotePartText, titleStatusLabel } from '../lib/titles'
+import { DOCUMENT_NOTICE, documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
+import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
 import { eventText } from './Home'
 const names = {
   project: 'Projets',
@@ -15,6 +18,10 @@ const names = {
   vefa: 'VEFA & jalons',
   notifications: 'Relances préparées',
   cheques: 'Chèques & recouvrement',
+  titles: 'Suivi TF & mainlevées',
+  documents: 'Documents FR/AR',
+  portal: 'Portail & SAV',
+  privacy: 'Loi 09-08',
   integrations: 'Connexions',
 }
 export default function Preferences() {
@@ -78,6 +85,12 @@ export default function Preferences() {
               Nouvelle remise en banque
             </button>
           )}
+          {tab === 'documents' && !preview && can(data.user.role, 'DAF', 'JURIDIQUE') && (
+            <button className="btn primary" onClick={() => open('documentTemplate')}>
+              <Plus />
+              Nouveau modèle FR/AR
+            </button>
+          )}
           {tab === 'notifications' && !preview && (
             <button className="btn primary" onClick={() => open('prepareNotaryReminders')}>
               <Plus />
@@ -89,6 +102,10 @@ export default function Preferences() {
             tab !== 'rules' &&
             tab !== 'vefa' &&
             tab !== 'cheques' &&
+            tab !== 'titles' &&
+            tab !== 'documents' &&
+            tab !== 'portal' &&
+            tab !== 'privacy' &&
             tab !== 'notifications' &&
             !preview && (
               <button className="btn primary" onClick={() => open(tab)}>
@@ -196,6 +213,9 @@ export default function Preferences() {
               ['Fenêtre de proposition (liste d’attente)', data.settings.waitlist_offer_days + ' jours'],
               ['Seuil de relance notaire', data.settings.notary_reminder_days + ' jours'],
               ['Objet du modèle de relance', data.settings.notary_reminder_subject],
+              ['Durée d’accès portail acquéreur', data.settings.portal_access_days + ' jours'],
+              ['Alerte TF / mainlevée', data.settings.title_alert_days + ' jours'],
+              ['Version de la notice loi 09-08', data.settings.privacy_notice_version],
             ].map(([k, v]) => (
               <div className="listline" key={k}>
                 <strong>{k}</strong>
@@ -552,6 +572,245 @@ export default function Preferences() {
             ))}
             {!data.notifications.length && <p className="empty">Aucune relance préparée.</p>}
           </>
+
+        ) : tab === 'titles' ? (
+          <>
+            <p>{TITLE_NOTICE}</p>
+            {data.titleAlerts.length > 0 && (
+              <section>
+                <h3>Alertes foncières ({data.titleAlerts.length})</h3>
+                {data.titleAlerts.slice(0, 20).map((a, i) => (
+                  <p className="notice" key={i}>
+                    <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                      {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                    </span>{' '}
+                    {a.message}
+                  </p>
+                ))}
+              </section>
+            )}
+            {data.projects.map((project) => (
+              <details key={project.id} open>
+                <summary>
+                  <span>
+                    {project.name} · TF mère {project.tf_mere}
+                  </span>
+                  <small>
+                    {data.titles.filter((x) => data.units.find((u) => u.id === x.unit_id)?.project_id === project.id && x.tf_individuel).length}
+                    {' / '}
+                    {data.units.filter((u) => u.project_id === project.id).length} TF individuels
+                  </small>
+                </summary>
+                {data.units
+                  .filter((u) => u.project_id === project.id)
+                  .map((unit) => {
+                    const title = data.titles.find((x) => x.unit_id === unit.id)
+                    const quote =
+                      title?.quote_part_numerator && title?.quote_part_denominator
+                        ? quotePartText({
+                            numerator: title.quote_part_numerator,
+                            denominator: title.quote_part_denominator,
+                          })?.text
+                        : null
+                    return (
+                      <div className="listline" key={unit.id}>
+                        <div>
+                          <strong>
+                            {unit.lot_code} · {titleStatusLabel(title?.status || 'MOTHER_ONLY')}
+                          </strong>
+                          <small>
+                            TF individuel {title?.tf_individuel || unit.tf_individuel || '—'}
+                            {quote ? ' · quote-part ' + quote : ''}
+                            {title?.requisition_no ? ' · réquisition ' + title.requisition_no : ''}
+                            {' · hypothèque ' + label(unit.mortgage_status)}
+                          </small>
+                        </div>
+                        <span className="badge">{label(unit.status)}</span>
+                      </div>
+                    )
+                  })}
+              </details>
+            ))}
+            <small className="notice">
+              Le suivi se modifie depuis la fiche du lot ou du dossier (Suivi TF & mainlevées).
+            </small>
+          </>
+        ) : tab === 'documents' ? (
+          <>
+            <p>{DOCUMENT_NOTICE}</p>
+            <section>
+              <h3>Modèles du promoteur</h3>
+              {data.documentTemplates.map((template) => (
+                <details key={template.id}>
+                  <summary>
+                    <span>
+                      {template.name} · {documentKindLabel(template.kind)} ·{' '}
+                      {documentLanguageLabel(template.language)}
+                    </span>
+                    <small>{template.is_active ? 'Actif' : 'Archivé'} · {template.title}</small>
+                  </summary>
+                  <pre
+                    className="documentBody"
+                    dir={template.language === 'AR' ? 'rtl' : 'ltr'}
+                    lang={template.language === 'AR' ? 'ar' : 'fr'}
+                  >
+                    {template.body}
+                  </pre>
+                  {!preview && can(data.user.role, 'DAF', 'JURIDIQUE') && (
+                    <button className="btn" onClick={() => open('documentTemplate', undefined, template.id)}>
+                      <Pencil /> Modifier
+                    </button>
+                  )}
+                </details>
+              ))}
+              {!data.documentTemplates.length && (
+                <p className="empty">
+                  Aucun modèle personnalisé : les modèles intégrés FR/AR (appel de fonds, reçu, relevé
+                  de solde, confirmation de réservation) sont utilisés.
+                </p>
+              )}
+            </section>
+            <section>
+              <h3>Documents générés récents</h3>
+              {data.generatedDocuments.slice(0, 30).map((doc) => (
+                <div className="listline" key={doc.id}>
+                  <div>
+                    <strong>
+                      {doc.reference} · {documentKindLabel(doc.kind)} ·{' '}
+                      {documentLanguageLabel(doc.language)}
+                    </strong>
+                    <small>
+                      {doc.title} · {dateFR(doc.created_at)}
+                      {doc.shared_with_buyer ? ' · partagé au portail' : ''}
+                    </small>
+                  </div>
+                  <span className="badge">{label(doc.status)}</span>
+                </div>
+              ))}
+              {!data.generatedDocuments.length && <p className="empty">Aucun document généré.</p>}
+            </section>
+          </>
+        ) : tab === 'portal' ? (
+          <>
+            <p>
+              Liens personnels par dossier, valables {data.settings.portal_access_days} jours par
+              défaut (paramétrable), révocables immédiatement. L’acquéreur accepte la notice loi
+              09-08 avant de voir avancement, échéances, paiements, documents partagés et SAV.
+              Aucun envoi externe : transmettez le lien par votre canal habituel.
+            </p>
+            <section>
+              <h3>Demandes ouvertes</h3>
+              {data.portalRequests
+                .filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                .map((req) => (
+                  <div className="listline" key={req.id}>
+                    <div>
+                      <strong>
+                        {label(req.kind)} · {req.subject}
+                      </strong>
+                      <small>
+                        {data.clients.find((c) => c.id === req.client_id)?.name || ''} ·{' '}
+                        {dateFR(req.created_at)} · {req.body}
+                      </small>
+                    </div>
+                    <span className="badge">{label(req.status)}</span>
+                    {!preview && (
+                      <button className="btn" onClick={() => open('portalRequestReply', undefined, req.id)}>
+                        Répondre
+                      </button>
+                    )}
+                  </div>
+                ))}
+              {!data.portalRequests.some((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS') && (
+                <p className="empty">Aucune demande portail ouverte.</p>
+              )}
+            </section>
+            <section>
+              <h3>Accès portail</h3>
+              {data.portalAccess.slice(0, 50).map((access) => (
+                <div className="listline" key={access.id}>
+                  <div>
+                    <strong>{data.clients.find((c) => c.id === access.client_id)?.name || 'Acquéreur'}</strong>
+                    <small>
+                      {label(access.status)} · expire {dateFR(access.expires_at)} ·{' '}
+                      {access.access_count} accès
+                      {access.last_access_at ? ' · dernier ' + dateFR(access.last_access_at) : ''}
+                      {access.consent_at ? ' · consentement ' + dateFR(access.consent_at) : ''}
+                    </small>
+                  </div>
+                  <span className="badge">{label(access.status)}</span>
+                  {!preview && access.status === 'ACTIVE' && can(data.user.role, 'DAF', 'JURIDIQUE') && (
+                    <button className="btn danger" onClick={() => open('revokePortalAccess', undefined, access.id)}>
+                      Révoquer
+                    </button>
+                  )}
+                </div>
+              ))}
+              {!data.portalAccess.length && <p className="empty">Aucun accès portail créé.</p>}
+            </section>
+          </>
+        ) : tab === 'privacy' ? (
+          <>
+            <p>{PRIVACY_NOTICE}</p>
+            <section>
+              <h3>Acquéreurs et CIN masquées</h3>
+              {data.clients.slice(0, 100).map((client) => (
+                <div className="listline" key={client.id}>
+                  <div>
+                    <strong>{client.name}</strong>
+                    <small>
+                      CIN {client.cin_masked || 'non enregistrée'}
+                      {client.email ? ' · ' + client.email : ''}
+                      {client.anonymized_at ? ' · anonymisé le ' + dateFR(client.anonymized_at) : ''}
+                      {' · '}
+                      {['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING']
+                        .map((purpose) => {
+                          const consent = data.consents.find(
+                            (c) => c.client_id === client.id && c.purpose === purpose,
+                          )
+                          return (
+                            consentPurposeLabel(purpose) +
+                            ' : ' +
+                            (consent ? label(consent.status) : 'non recueilli')
+                          )
+                        })
+                        .join(' · ')}
+                    </small>
+                  </div>
+                  {!preview && can(data.user.role, 'DAF', 'JURIDIQUE') && !client.anonymized_at && (
+                    <div className="actions">
+                      <button className="btn" onClick={() => open('recordConsent', undefined, client.id)}>
+                        Consentement
+                      </button>
+                      <button className="btn" onClick={() => open('exportClientData', undefined, client.id)}>
+                        Export
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {!data.clients.length && <p className="empty">Aucun acquéreur.</p>}
+            </section>
+            <section>
+              <h3>Journal d’accès (CIN, export, anonymisation, portail)</h3>
+              {data.privacyJournal.map((entry) => (
+                <div className="listline" key={entry.id}>
+                  <div>
+                    <strong>{entry.action}</strong>
+                    <small>
+                      {entry.actor || 'Portail / système'} ·{' '}
+                      {new Date(entry.created_at).toLocaleString('fr-FR', {
+                        timeZone: 'Africa/Casablanca',
+                      })}
+                      {typeof entry.details.reason === 'string' ? ' · ' + entry.details.reason : ''}
+                    </small>
+                  </div>
+                  <span className="badge">{label(entry.entity)}</span>
+                </div>
+              ))}
+              {!data.privacyJournal.length && <p className="empty">Aucun accès journalisé.</p>}
+            </section>
+          </>
         ) : tab === 'audit' ? (
           <>
             <p>{data.audit.length} derniers événements de la société, en lecture seule.</p>
@@ -635,6 +894,7 @@ export default function Preferences() {
                       postgres: 'PostgreSQL / Neon',
                       cloudinary: 'Cloudinary',
                       notifications: 'Fournisseur d’envoi (relances)',
+                      cinEncryption: 'Chiffrement CIN (CIN_ENCRYPTION_KEY)',
                     }[k]
                   }
                 </strong>

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { units, logs } from '../../db/schema'
 import { allow, check, Fault, norm, can, label } from '../shared'
 import { chequeStatusLabel } from '../cheques'
+import { documentKindLabel, documentLanguageLabel } from '../bilingual'
 import { dataRows, columns, display } from '../model'
 import { snapshot } from './read'
 import type { Tx, Actor } from './db'
@@ -385,6 +386,45 @@ export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
             dh(rec.covered_cents),
             dh(rec.net_cents),
             dh(rec.overdue_cents),
+          ]
+        }),
+    ])
+    add('Documents générés', [
+      ['Projet', 'Lot', 'Acquéreur', 'Référence', 'Type', 'Langue', 'Titre', 'Statut', 'Partagé portail', 'SHA-256', 'Émis le'],
+      ...data.generatedDocuments
+        .filter((d) => map.has(d.deal_id))
+        .map((d) => {
+          const r = map.get(d.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            d.reference,
+            documentKindLabel(d.kind),
+            documentLanguageLabel(d.language),
+            d.title,
+            label(d.status),
+            d.shared_with_buyer ? 'Oui' : 'Non',
+            d.sha256_hash,
+            d.created_at.slice(0, 10),
+          ]
+        }),
+    ])
+    add('Demandes portail', [
+      ['Projet', 'Lot', 'Acquéreur', 'Type', 'Objet', 'Statut', 'Créée le', 'Réponse'],
+      ...data.portalRequests
+        .filter((q) => map.has(q.deal_id))
+        .map((q) => {
+          const r = map.get(q.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            label(q.kind),
+            q.subject,
+            label(q.status),
+            q.created_at.slice(0, 10),
+            q.response || '',
           ]
         }),
     ])
