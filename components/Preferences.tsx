@@ -7,6 +7,7 @@ import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 import { TITLE_NOTICE, quotePartText, titleStatusLabel } from '../lib/titles'
 import { DOCUMENT_NOTICE, documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
 import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
+import { AUTONOMY_NOTICE, STARTER_DOCUMENTS, STARTER_VEFA_PROFILES, STARTER_VIEWS } from '../lib/autonomy'
 import { eventText } from './Home'
 const names = {
   project: 'Projets',
@@ -23,6 +24,7 @@ const names = {
   portal: 'Portail & SAV',
   privacy: 'Loi 09-08',
   integrations: 'Connexions',
+  autonomy: 'Autonomie & modèles',
 }
 export default function Preferences() {
   const { filter, setFilter, data, open, preview } = useApp()
@@ -809,6 +811,43 @@ export default function Preferences() {
                 </div>
               ))}
               {!data.privacyJournal.length && <p className="empty">Aucun accès journalisé.</p>}
+            </section>
+          </>
+        ) : tab === 'autonomy' ? (
+          <>
+            <p>{AUTONOMY_NOTICE}</p>
+            <section>
+              <h3>Documents prêts à l’emploi</h3>
+              <p>
+                {STARTER_DOCUMENTS.length} modèles intégrés : appel de fonds, reçu, relevé de solde,
+                confirmation de réservation et document libre, en français, arabe et bilingue.
+                Personnalisez-les dans l’onglet Documents FR/AR.
+              </p>
+            </section>
+            <section>
+              <h3>Profils VEFA exemples</h3>
+              {STARTER_VEFA_PROFILES.map((p) => (
+                <div className="listline" key={p.name}>
+                  <div>
+                    <strong>{p.name}</strong>
+                    <small>
+                      {p.lines.map((l) => l.label + ' ' + l.percent + ' %').join(' · ')} — {p.notice}
+                    </small>
+                  </div>
+                </div>
+              ))}
+              <p>Recopiez un exemple dans VEFA &amp; jalons, puis ajustez les pourcentages à votre programme.</p>
+            </section>
+            <section>
+              <h3>Vues par défaut par rôle</h3>
+              {Object.entries(STARTER_VIEWS).map(([role, views]) => (
+                <div className="listline" key={role}>
+                  <div>
+                    <strong>{label(role)}</strong>
+                    <small>{views.map((v) => v.name).join(' · ')}</small>
+                  </div>
+                </div>
+              ))}
             </section>
           </>
         ) : tab === 'audit' ? (

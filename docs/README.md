@@ -38,6 +38,12 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
       en lecture seule, second facteur TOTP optionnel préparé, checklist
       recette et déploiement. La recette distante réelle et l'ouverture
       métier restent des décisions d'exploitation, pas du code.
+- [x] Lot 7 autonomie : objectif produit « rendre l'utilisateur plus
+      autonome ». Onboarding guidé première société reprenable, aide
+      contextuelle FR/AR dans chaque espace et le portail, erreurs d'import
+      expliquées en langage simple, modèles de démarrage documents
+      FR/AR/bilingues, profils VEFA exemples paramétrables et vues par
+      défaut par rôle (Paramètres → Autonomie & modèles).
 
 ## Règles de correction (lot 1)
 
@@ -262,3 +268,20 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
 - Avant ouverture réelle : recette Neon et Cloudinary réels, HTTPS cible,
   restauration distante isolée, validation DAF/juridique, secrets hors
   dépôt, sauvegarde vérifiée. Voir PRODUCTION.md et RECETTE.md.
+
+## Autonomie (lot 7)
+
+- Onboarding première société sur le Cockpit : société, programme, import
+  des lots, première vente, équipe. Chaque étape se coche toute seule
+  quand la donnée existe ; l'utilisateur peut quitter, reprendre, ou
+  masquer le panneau.
+- Import assisté : modèle Excel/CSV téléchargeable depuis l'onboarding et
+  le dialogue d'import, erreurs traduites en langage simple avec le geste
+  pour corriger, détail technique conservé en dessous.
+- Aide contextuelle FR/AR : bouton aide dans l'en-tête de chaque espace
+  (Cockpit, Stock & Lots, Dossiers & Actes, Coffre Notaire, Finance & TVA,
+  Paramètres) et du portail acquéreur. But, trois gestes, un exemple.
+- Modèles prêts à l'emploi : 15 documents intégrés FR/AR/bilingues, deux
+  profils VEFA exemples paramétrables (ne remplacent pas un notaire),
+  vues par défaut par rôle, présentés dans Paramètres → Autonomie &
+  modèles.

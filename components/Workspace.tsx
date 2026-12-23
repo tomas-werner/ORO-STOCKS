@@ -31,6 +31,7 @@ import Home from './Home'
 import TableView from './TableView'
 import Preferences from './Preferences'
 import Dialogs from './Dialogs'
+import { HelpButton, OnboardingPanel } from './Autonomy'
 const icons = {
   home: LayoutDashboard,
   units: Building2,
@@ -443,6 +444,7 @@ export default function Workspace({
                   timeZone: 'UTC',
                 }).format(new Date(data.day))}
               </span>
+              <HelpButton space={page} />
               {!preview && (
                 <button
                   className="iconbtn"
@@ -535,6 +537,7 @@ export default function Workspace({
                 )}
               </div>
             </div>
+            {page === 'home' && <OnboardingPanel />}
             {page === 'home' ? (
               <Home />
             ) : page === 'settings' ? (

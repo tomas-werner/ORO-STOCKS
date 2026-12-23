@@ -4,6 +4,7 @@ import { Logo } from './context'
 import { dateFR, label } from '../lib/shared'
 import { consentPurposeLabel } from '../lib/privacy'
 import { documentKindLabel } from '../lib/bilingual'
+import { HelpButton } from './Autonomy'
 
 type PortalData = Record<string, any>
 
@@ -138,6 +139,7 @@ export default function Portal({ token }: { token: string }) {
           <button className={lang === 'AR' ? 'on' : ''} onClick={() => setLang('AR')}>
             العربية
           </button>
+          <HelpButton space="portal" />
         </div>
       </header>
       <h1>{t.title}</h1>

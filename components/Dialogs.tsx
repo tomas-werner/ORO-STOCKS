@@ -8,6 +8,7 @@ import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 import { TITLE_NOTICE, TITLE_EVENT_KINDS, titleEventLabel, titleStatusLabel } from '../lib/titles'
 import { DOCUMENT_NOTICE, DOCUMENT_KINDS, documentKindLabel, documentLanguageLabel, documentKeys } from '../lib/bilingual'
 import { PRIVACY_NOTICE, CONSENT_PURPOSES, consentPurposeLabel } from '../lib/privacy'
+import { explainImportError } from '../lib/autonomy'
 import { downloadBlob } from './context'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
@@ -1351,7 +1352,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
             )}
             {k === 'import' && issue && (
               <p role="alert" className="failure">
-                {issue}
+                {explainImportError(issue)}
+                <br />
+                <small>Détail technique : {issue}</small>
               </p>
             )}
             {k === 'import' && report && (

@@ -25,3 +25,15 @@ Vérification locale du 23/12/2026
   root (PostgreSQL refuse root) ; dernier résultat complet attesté :
   92/92 au lot 5, à confirmer en CI de la PR
 - build Next.js : OK
+
+ORO-STOCKS 1.7.0 — lot 7 autonomie, branche oro-stocks-production
+Vérification locale du 23/12/2026
+
+- typecheck : OK
+- tests lot 7 : 4/4 OK (aide FR/AR 7 espaces, onboarding reprenable,
+  modèle import et erreurs en langage simple, modèles de démarrage)
+- suite complète : 21 tests non-PostgreSQL verts ; 22 tests PostgreSQL
+  embarqué en échec dans cet environnement root (PostgreSQL refuse root),
+  comme au lot 6 ; dernier résultat complet attesté : 92/92 au lot 5,
+  à confirmer en CI de la PR
+- build Next.js : OK
