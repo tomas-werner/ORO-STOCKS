@@ -61,7 +61,7 @@ export async function rehearse(dir: string, tenant: string, key: Buffer, output?
     return {
       extracted,
       tables: tables.length,
-      rows: Object.values(m.counts).reduce((a, b) => a + b, 0),
+      rows: Object.values(m.counts).reduce<number>((a, b) => a + (b ?? 0), 0),
       documents: m.docs.length,
     }
   } catch (e) {

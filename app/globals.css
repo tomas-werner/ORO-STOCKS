@@ -1675,3 +1675,12 @@ nav button.active svg { color: #f1d58f }
   .shell .crumb .brand { white-space:nowrap; flex-shrink:1 }
   .mobileTag { font-size:.8rem; font-weight:550; line-height:1.55 }
 }
+
+/* Lot 5 : portail acquéreur mobile FR/AR et documents générés */
+.portal { max-width: 760px; margin: 0 auto; padding: 18px 14px 48px; display: grid; gap: 14px; }
+.portalHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.portal h1 { margin: 0; }
+.portal .panel { padding: 18px; display: grid; gap: 10px; }
+.portalPhoto { max-width: 100%; border-radius: 12px; margin-top: 8px; }
+.documentBody { white-space: pre-wrap; font: inherit; margin: 10px 0; overflow-wrap: anywhere; }
+[dir="rtl"] .pair, [dir="rtl"] .listline { text-align: right; }

@@ -2,7 +2,7 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.0.10 est un MVP à installer et à valider sur vos comptes de recette.
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.8.0 (branche de production fusionnée dans `main`, étiquette `v1.0.10` conservée pour l'ancien MVP) ajoute le second facteur TOTP branché à la connexion, l'annulation encadrée d'une résiliation et le déblocage tracé du séquestre après résiliation, paramétrables par société. Avant toute migration sur une base existante : sauvegarde vérifiée, puis `npm run db:migrate` (voir docs/SAUVEGARDE.md et docs/PRODUCTION.md).
 
 Consulter le [guide de l’équipe](docs/EQUIPE.md). La présentation autonome est générée dans `.local/visite/domaine.html` avec `npm run build:preview`. Le site partagé expose le chemin `/domaine.html` après déploiement. La recette Linux durable sauvegarde automatiquement au démarrage puis toutes les 24 heures.
 

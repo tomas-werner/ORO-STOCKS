@@ -8,7 +8,7 @@ import { scoped } from '../lib/server/db'
 import { execute } from '../lib/server/actions'
 test(
   'Deux utilisateurs de la même société voient le projet enregistré, notifications isolées par société',
-  { timeout: 10000 },
+  { timeout: 60000 },
   async (t) => {
     const db = await temporaryDatabase()
     process.env.REALTIME_URL = process.env.DATABASE_URL

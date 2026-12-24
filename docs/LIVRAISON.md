@@ -19,7 +19,7 @@ Chaque dossier rattache un lot, un acquéreur et un notaire. Il contient les act
 | Finance & TVA | Saisir un versement, libérer un séquestre, vérifier solde et TVA, exporter |
 | Paramètres | Gérer les projets, notaires, comptes, champs, vérifier les intégrations et consulter le journal |
 
-Le filtre « Retards » recoupe les statuts en signature et en attente. Il ne faut pas additionner ces quatre indicateurs. Une vue consolidée des retards avec les soldes par notaire a été évoquée et reste à confirmer. Les relances enregistrées dans la version actuelle ne déclenchent aucun envoi externe.
+Le filtre « Retards » recoupe les statuts en signature et en attente. Il ne faut pas additionner ces quatre indicateurs. Une vue consolidée des retards avec les soldes par notaire a été évoquée et reste à confirmer. Les relances peuvent être préparées en lot depuis un modèle paramétrable et journalisées ; elles ne déclenchent aucun envoi externe tant qu’un fournisseur n’est pas intégré.
 
 ## Ajouter, consulter, modifier et supprimer
 

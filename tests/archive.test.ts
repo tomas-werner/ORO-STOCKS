@@ -11,7 +11,7 @@ import { temporaryDatabase } from '../scripts/local'
 import { seed } from '../scripts/fixtures'
 import { initCompany, ownerTx, withOwner } from '../scripts/database'
 
-test('Sauvegarde par société et restauration isolée des 14 tables et des PDF', async (t) => {
+test('Sauvegarde par société et restauration isolée des 34 tables et des PDF', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'oro-backup-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const db = await temporaryDatabase()
@@ -54,7 +54,7 @@ test('Sauvegarde par société et restauration isolée des 14 tables et des PDF'
   assert.ok(!(await readFile(join(copy, 'tenants.oro'))).includes('Atlas Promotion'))
   await t.test('Reprise complète avec TVA recalculée et journal identique', async () => {
     const restored = await rehearse(copy, tenant, key)
-    assert.equal(restored.tables, 14)
+    assert.equal(restored.tables, 34)
     assert.equal(restored.documents, m.docs.length)
     assert.ok(restored.rows > 200)
     console.log('Reprise isolée vérifiée', restored)

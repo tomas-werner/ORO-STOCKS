@@ -13,12 +13,13 @@ Les URL directe et mutualisée doivent indiquer le même nom de base et viser la
 
 Copier `.env.example` vers `.env` sur le poste de préparation. Remplir les champs avec les valeurs de recette. Les quatre URL doivent viser le bon environnement.
 
-| Variable | Utilisation |
-| --- | --- |
-| `DIRECT_URL` | URL directe du propriétaire pour les scripts de migration et de création de société uniquement |
-| `DATABASE_URL` | URL avec hôte `-pooler` du rôle applicatif pour les transactions |
-| `REALTIME_URL` | URL directe du même rôle applicatif pour les notifications PostgreSQL. Facultative |
+| Variable       | Utilisation                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| `DIRECT_URL`   | URL directe du propriétaire pour les scripts de migration et de création de société uniquement  |
+| `DATABASE_URL` | URL avec hôte `-pooler` du rôle applicatif pour les transactions                                |
+| `REALTIME_URL` | URL directe du même rôle applicatif pour les notifications PostgreSQL. Facultative              |
 | `NEXTAUTH_URL` | Origine publique exacte du serveur Next.js, par exemple `https://stock.example.ma`, sans chemin |
+| `CIN_ENCRYPTION_KEY` | Loi 09-08 : clé AES-256 de chiffrement des CIN, 32 octets en base64 (`openssl rand -base64 32`). Hors dépôt, jamais commitée ; obligatoire avant d'enregistrer une CIN, facultative au démarrage. `CIN_ENCRYPTION_KEY_ID` identifie la clé, `CIN_ENCRYPTION_KEY_PREVIOUS` ne sert qu'à la rotation |
 
 Utiliser les paramètres TLS recommandés par le fournisseur. Les deux connexions applicatives ne doivent pas avoir le droit de contourner la sécurité par ligne. Le script de migration vérifie le rôle de `DATABASE_URL` et lui accorde les droits nécessaires.
 
@@ -36,7 +37,7 @@ Le chargement `npm run db:seed` est volontairement réservé à une base jetable
 
 Après les migrations et avant la création du premier compte, exécuter `npm run check:services` depuis la racine du projet. Les valeurs sont lues depuis le fichier privé `.env` ou l’environnement. Ce contrôle utilise le rôle applicatif.
 
-- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 14 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
+- Le contrôle PostgreSQL utilise `DATABASE_URL` en lecture seule. Il vérifie le rôle, les droits sur les 34 tables, la sécurité par ligne, les restrictions de modification du journal et la présence de l’index unique partiel.
 - Pour Cloudinary, renseigner les trois variables `CLOUDINARY_*` et les paramètres d’un PDF fictif déjà déposé en raw/authenticated. Utiliser pour `CHECK_PDF_ID` le public_id complet sous `immo/` avec son extension, pour `CHECK_PDF_VERSION` le numéro de version sans préfixe et pour `CHECK_PDF_SHA256` les 64 caractères hexadécimaux produits par `sha256sum temoin.pdf`. Le contrôle compare le PDF signé à cette empreinte et exige un refus HTTP 401, 403 ou 404 sur les deux URL sans signature.
 - Les contrôles sont indépendants. Une configuration incomplète ou un échec produit un code de sortie non nul. Aucun fichier n’est créé sur le compte. Retirer les trois variables `CHECK_PDF_*` du processus web. L’essai du parcours de dépôt et de l’expiration du lien applicatif reste à faire avec un utilisateur authentifié.
 
@@ -76,7 +77,6 @@ Une approbation vaut 90 jours pour le profil de navigateur utilisé. Ce mécanis
 ### Contrôle reproductible
 
 Après compilation, `npm run check:access` exécute un scénario sur PostgreSQL temporaire et un serveur isolé. Un mandataire HTTPS sur la boucle locale utilise un certificat temporaire vérifié par le client de test. Il est inclus dans `npm run verify`. Tester séparément le certificat TLS et les cookies dans les navigateurs cibles avant toute ouverture.
-
 
 Le chemin de production vérifié ici utilise le lanceur Linux. Le Dockerfile existant est réservé aux essais et ne contient pas les vérifications du lanceur. Ne pas l’utiliser tel quel pour ouvrir le service. Le mandataire HTTPS doit préserver l’origine, limiter les requêtes de connexion et désactiver la mise en tampon pour `/api/events`.
 

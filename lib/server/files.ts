@@ -4,7 +4,9 @@ import Papa from 'papaparse'
 import yauzl from 'yauzl'
 import { z } from 'zod'
 import { units, logs } from '../../db/schema'
-import { allow, check, Fault, norm, can } from '../shared'
+import { allow, check, Fault, norm, can, label } from '../shared'
+import { chequeStatusLabel } from '../cheques'
+import { documentKindLabel, documentLanguageLabel } from '../bilingual'
 import { dataRows, columns, display } from '../model'
 import { snapshot } from './read'
 import type { Tx, Actor } from './db'
@@ -287,6 +289,142 @@ export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
             +m.vat_amount,
             m.is_escrow ? 'Oui' : 'Non',
             m.released_at || '',
+          ]
+        }),
+    ])
+  }
+  if (x.grid === 'finance' && can(user.role, 'COMPTABLE', 'DAF')) {
+    const map = new Map(selected.map((r) => [r.id, r]))
+    add('Chèques & effets', [
+      [
+        'Projet',
+        'Lot',
+        'Acquéreur',
+        'Type',
+        'Numéro',
+        'Banque tirée',
+        'Tireur',
+        'Montant',
+        'Taux TVA (%)',
+        'Reçu le',
+        'Échéance',
+        'Statut',
+        'Remise',
+        'Remis le',
+        'Encaissé le',
+        'Impayé le',
+        'Motif impayé/annulation',
+      ],
+      ...data.cheques
+        .filter((c) => map.has(c.deal_id))
+        .map((c) => {
+          const r = map.get(c.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            label(c.instrument_kind),
+            c.cheque_number,
+            c.bank,
+            c.drawer_name || '',
+            +c.amount,
+            +c.vat_rate,
+            c.received_at,
+            c.due_at,
+            chequeStatusLabel(c.status),
+            data.remittances.find((b) => b.id === c.remittance_id)?.reference || '',
+            c.remitted_at || '',
+            c.cleared_at || '',
+            c.unpaid_at || '',
+            c.unpaid_reason || c.cancel_reason || '',
+          ]
+        }),
+    ])
+    add('Remises en banque', [
+      ['Référence', 'Banque', 'Déposée le', 'Nombre', 'Total', 'Statut', 'Note', 'Motif annulation'],
+      ...data.remittances.map((b) => [
+        b.reference,
+        b.bank,
+        b.deposited_at,
+        b.cheque_count,
+        +b.total_amount,
+        chequeStatusLabel(b.status),
+        b.note || '',
+        b.cancel_reason || '',
+      ]),
+    ])
+    add('Reste à recouvrer', [
+      [
+        'Projet',
+        'Lot',
+        'Acquéreur',
+        'Prix convenu',
+        'Payé',
+        'Reste',
+        'Portefeuille',
+        'Remis',
+        'Impayés',
+        'Couvert',
+        'Reste net',
+        'Dont échu',
+      ],
+      ...data.recovery
+        .filter((rec) => map.has(rec.deal_id))
+        .map((rec) => {
+          const r = map.get(rec.deal_id)!
+          const dh = (cents: number) => cents / 100
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            dh(rec.price_cents),
+            dh(rec.paid_cents),
+            dh(rec.remaining_cents),
+            dh(rec.portfolio_cents),
+            dh(rec.remitted_cents),
+            dh(rec.unpaid_cents),
+            dh(rec.covered_cents),
+            dh(rec.net_cents),
+            dh(rec.overdue_cents),
+          ]
+        }),
+    ])
+    add('Documents générés', [
+      ['Projet', 'Lot', 'Acquéreur', 'Référence', 'Type', 'Langue', 'Titre', 'Statut', 'Partagé portail', 'SHA-256', 'Émis le'],
+      ...data.generatedDocuments
+        .filter((d) => map.has(d.deal_id))
+        .map((d) => {
+          const r = map.get(d.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            d.reference,
+            documentKindLabel(d.kind),
+            documentLanguageLabel(d.language),
+            d.title,
+            label(d.status),
+            d.shared_with_buyer ? 'Oui' : 'Non',
+            d.sha256_hash,
+            d.created_at.slice(0, 10),
+          ]
+        }),
+    ])
+    add('Demandes portail', [
+      ['Projet', 'Lot', 'Acquéreur', 'Type', 'Objet', 'Statut', 'Créée le', 'Réponse'],
+      ...data.portalRequests
+        .filter((q) => map.has(q.deal_id))
+        .map((q) => {
+          const r = map.get(q.deal_id)!
+          return [
+            r.p.name,
+            r.u.lot_code,
+            r.client,
+            label(q.kind),
+            q.subject,
+            label(q.status),
+            q.created_at.slice(0, 10),
+            q.response || '',
           ]
         }),
     ])

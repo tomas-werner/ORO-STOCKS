@@ -15,14 +15,16 @@
 | Comptes | Une seule méthode de connexion par adresse. Comptes inconnus et désactivés refusés |
 | Cloisonnement | Compte multi-société, requêtes inter-sociétés et notifications testés |
 | Actes | Ordre, validation unique, réception, références d’expédition, clôture, résiliation et réouverture du lot |
-| Retards | Seuil de 30 jours, dépassement, relance et arrêt du décompte à réception |
+| Retards | Seuil paramétrable (30 jours par défaut), dépassement, relance et arrêt du décompte à réception |
+| Options et liste d’attente | Option bloquante, expiration automatique, proposition au candidat suivant, acceptation/refus, conversion en dossier (tests/reservations.test.ts) |
+| Relances préparées | Préparation en lot des relances dues, dédoublonnage par cycle, journal, abandon motivé, aucun envoi externe |
 | PDF | Ticket de dépôt Cloudinary généré hors réseau, contrôle local de contenu, refus d’un fichier différent et d’un lien périmé |
 | Comptabilité | Séquestre, déblocage, double déblocage refusé, TVA et contrôle du prix |
 | Fichiers | Import CSV et XLSX, annulation d’un import en doublon, colonnes typées et archivées, export Excel relu et comparé |
 | Contrôle d’import | Le premier envoi laisse le stock inchangé. Les changements de projet ou de prix, les titres en double, le statut vendu et la confirmation manquante sont refusés. |
 | TF mère | Lignes d’un autre projet, statut vendu et modèle incomplet refusés. Contrôle du TF mère sur toutes les lignes CSV et XLSX puis confirmation et relecture des lots. |
 | Accès au site | Contrôle d’un serveur HTTPS local avec certificat temporaire, origine de retour, méthode unique, cookie anti-CSRF, HSTS et refus de lecture anonyme. |
-| Reprise chiffrée | Restauration de 14 tables, 745 lignes et 53 PDF fictifs. Extraction hors ligne vérifiée sans identifiants de services. Refus des pièces absentes ou altérées, de la mauvaise clé et d’une autre société. |
+| Reprise chiffrée | Restauration de 18 tables, 745 lignes et 53 PDF fictifs. Extraction hors ligne vérifiée sans identifiants de services. Refus des pièces absentes ou altérées, de la mauvaise clé et d’une autre société. |
 | Contrôle PostgreSQL | Démarrage refusé si le déclencheur des actes est désactivé, si l’accès aux lots est élargi ou si l’index anti-double vente omet les brouillons. |
 | Modèle de référence | Trois lots fictifs importés sur PostgreSQL temporaire, 146,82 m² et 1 450 000,00 DH. Zéros des titres préservés, SHA-256 journalisé et second import refusé. |
 | Contrôle du fichier | Rejet des identifiants Excel numériques, des lignes masquées, des dates et des formules. Un changement du fichier après le premier contrôle invalide la confirmation HTTPS. |
@@ -33,6 +35,7 @@
 | Services | Rôle propriétaire rejeté sur PostgreSQL temporaire. Réponses Cloudinary simulées pour tester l’empreinte et le refus de livraison anonyme. |
 | Production | Contrôles de séparation des secrets, adresses PostgreSQL, HTTPS, préparation isolée et refus du droit de suppression |
 | Journal | Tentatives de suppression et de vidage rejetées |
+| TF, portail, documents, 09-08 | Éclatement et quote-part exacte plafonnée à 100 %, journal foncier, CIN chiffrée/masquée/révélée selon les rôles, consentement portail puis avancement/échéances/documents/SAV, lien révoqué et expiré refusés, document bilingue figé SHA-256 partagé puis annulé, export masqué et anonymisation refusée si dossier actif (tests/lot5.test.ts) |
 | Navigateur | Six onglets consultés. Filtre de projet de 96 à 24 lots, 5 dossiers en retard. Ajout d’un lot temporaire, brouillon commercial, retrait du disponible et lecture par le service juridique |
 
 Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune alerte après correction des dépendances transitoires d’ExcelJS. Ce résultat ne remplace pas un audit de sécurité de l’application.
@@ -43,7 +46,7 @@ Le contrôle `npm audit` sur le fichier de verrouillage n’a remonté aucune al
 - [ ] Tester sur le site HTTPS cible un administrateur, un utilisateur autorisé, un navigateur inconnu, la désactivation en cours de session et la récupération après perte du dernier navigateur.
 - [ ] Charger un PDF sans données personnelles vers Cloudinary, vérifier le refus de lecture publique, la remise signée, l’intégrité et l’expiration du lien applicatif.
 - [ ] Tester le serveur cible, HTTPS, la transmission SSE, le déploiement retenu, les sauvegardes et une restauration isolée. Valider l’image Docker si elle est retenue pour le serveur.
-- [ ] Faire valider les règles de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces par les personnes compétentes.
+- [ ] Régler, sous la responsabilité de la société, les paramètres de résiliation et de remboursement, les taux et l’exigibilité de TVA, les profils d’accès et la conservation des pièces. L’outil est utilisé sans validation métier externe ; ses paramètres ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.
 - [ ] Exécuter un essai métier complet par rôle avec les fichiers Excel de recette puis rapprocher les totaux avec la comptabilité.
 
 Les tests automatisés utilisent des données fictives et un serveur temporaire. La validation du compte documentaire de destination est indépendante de ces tests.

@@ -4,7 +4,7 @@ Le site partagé demande un navigateur approuvé pour chaque couple adresse et s
 
 ## 1. Préparer la base depuis un poste privé
 
-Utiliser Node.js 24 et npm. Sur une copie réservée à l’administration, suivre [la préparation PostgreSQL](DEPLOIEMENT.md) avec le fichier privé `.env`. Sauvegarder la base puis exécuter `npm run db:migrate`. Lancer `npm run db:init` uniquement pour une nouvelle société, avec son nom exact et l’adresse du premier administrateur. Ne jamais charger le jeu de démonstration dans la base métier.
+Utiliser Node.js 24 et npm. Sur une copie réservée à l’administration, suivre [la préparation PostgreSQL](DEPLOIEMENT.md) avec le fichier privé `.env`. Sauvegarder la base (copie vérifiée, voir SAUVEGARDE.md) puis exécuter `npm run db:migrate`. Pour une base créée avant les lots 1 à 8, les migrations `005` à `011` s'appliquent dans l'ordre en une seule exécution ; ne jamais les lancer sans sauvegarde vérifiée préalable ni sur une base de production sans fenêtre de maintenance. La livraison du code ne touche aucune base de production. Lancer `npm run db:init` uniquement pour une nouvelle société, avec son nom exact et l’adresse du premier administrateur. Ne jamais charger le jeu de démonstration dans la base métier.
 
 Conserver le secret de session dans un gestionnaire de secrets et utiliser la même valeur sur le poste de préparation et le serveur. Le changement de ce secret invalide les autorisations. Sauvegarder séparément les paramètres et les originaux des PDF. Les sauvegardes de la base couvrent les références et les empreintes des documents.
 
@@ -32,7 +32,7 @@ npm run check:production
 npm run production
 ```
 
-Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Il compare aussi les 16 politiques de sécurité, les 21 déclencheurs attendus et les définitions de cinq index métier avec la version PostgreSQL 17 testée. En cas de changement de version ou de schéma, vérifier ces définitions avant la mise à jour. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les paramètres du témoin ne sont pas transmis au processus web.
+Le contrôle exige un fichier privé appartenant au compte qui lance le processus. Il refuse les variables de préparation, un rôle administrateur, un accès aux tableaux de préparation, la suppression des lots, une protection par ligne incomplète ou un échec du témoin documentaire. Il compare aussi les 37 politiques de sécurité, les 59 déclencheurs attendus et les définitions de dix-huit index métier avec la version PostgreSQL 17 testée. En cas de changement de version ou de schéma, vérifier ces définitions avant la mise à jour. Le lanceur répète ce contrôle avant chaque démarrage et ouvre uniquement 127.0.0.1 sur le port configuré. Un incident Neon ou Cloudinary peut donc bloquer un redémarrage. Vérifier les deux services avant une maintenance. Les clés de chiffrement CIN (`CIN_ENCRYPTION_KEY`) et TOTP (`TOTP_ENCRYPTION_KEY`), 32 octets base64, sont facultatives au démarrage mais obligatoires avant d'enregistrer une CIN ou d'enrôler un second facteur ; les conserver hors du dépôt et prévoir leur rotation (`CIN_ENCRYPTION_KEY_PREVIOUS`, `TOTP_ENCRYPTION_KEY_PREVIOUS`) comme des secrets de production. Sans clé TOTP, un second facteur déjà activé bloque la connexion de la société concernée jusqu'à restauration de la clé ou réinitialisation par un administrateur. Les paramètres du témoin ne sont pas transmis au processus web.
 
 ## 3. Mettre en place HTTPS et le redémarrage
 
@@ -56,8 +56,8 @@ Une fois Next.js et le mandataire actifs, lancer `npm run check:site` depuis la 
 - Vérifier les cinq rôles sur la société cible, le dépôt et la relecture d’un PDF fictif, son empreinte et le refus d’un accès public.
 - Suivre le [guide de sauvegarde par société](SAUVEGARDE.md). Vérifier les sauvegardes périodiques et la restauration dans un environnement isolé. Restaurer les documents et rapprocher leurs empreintes. Ne jamais remplacer la branche principale pendant un exercice.
 - Suivre le [contrôle du référentiel](REFERENTIEL.md) avant l’import. Renseigner le TF mère du projet et le statut Disponible pour chaque ligne validée. Charger uniquement les lots dont la disponibilité est explicitement confirmée. Garder les ventes, compromis et titres ambigus en préparation. Comparer les totaux de surface et de prix au référentiel signé.
-- Faire valider les soldes, la TVA, les séquestres et les résiliations avec paiements par les responsables métier. Contrôler les exports.
-- Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et valider le retour avec le responsable métier avant tout changement de branche.
+- Contrôler les soldes, la TVA, les séquestres, les résiliations avec paiements et les exports. L’outil est utilisé sans validation métier externe : ces paramètres sont réglables par la société, sous sa responsabilité, et ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.
+- Conserver le dernier paquet et sauvegarder avant toute évolution. En cas d’incident, suspendre les écritures, contrôler la copie restaurée et contrôler le retour avant tout changement de branche.
 
 Les tests sur la boucle locale utilisent un certificat éphémère. Le certificat du site, les comptes client et le réseau cible font l’objet d’une recette distincte.
 

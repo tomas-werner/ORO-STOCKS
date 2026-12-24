@@ -15,7 +15,60 @@ export const tables = [
   'encumbrances',
   'custom_field_definitions',
   'saved_views',
+  'business_settings',
+  'reservation_options',
+  'waitlist_entries',
+  'prepared_notifications',
+  'vefa_profiles',
+  'vefa_profile_lines',
+  'project_compliance',
+  'construction_milestones',
+  'deal_installments',
+  'fund_calls',
+  'prenotations',
+  'bank_remittances',
+  'cheques',
+  'unit_titles',
+  'title_events',
+  'document_templates',
+  'generated_documents',
+  'portal_access',
+  'portal_requests',
+  'privacy_consents',
   'audit_logs',
+] as const
+// Tables ajoutées au lot 2 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot2Tables = [
+  'business_settings',
+  'reservation_options',
+  'waitlist_entries',
+  'prepared_notifications',
+] as const
+// Tables ajoutées au lot 3 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot3Tables = [
+  'vefa_profiles',
+  'vefa_profile_lines',
+  'project_compliance',
+  'construction_milestones',
+  'deal_installments',
+  'fund_calls',
+  'prenotations',
+] as const
+// Tables ajoutées au lot 4 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot4Tables = ['bank_remittances', 'cheques'] as const
+// Tables ajoutées au lot 5 : absentes des sauvegardes antérieures, qui restent
+// restaurables (compteur à zéro, aucun fichier attendu).
+export const lot5Tables = [
+  'unit_titles',
+  'title_events',
+  'document_templates',
+  'generated_documents',
+  'portal_access',
+  'portal_requests',
+  'privacy_consents',
 ] as const
 export type Table = (typeof tables)[number]
 export async function checkGuards(c: pg.Client) {
@@ -28,7 +81,7 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     `select count(*)::int as n from pg_policies where schemaname='public' and tablename=any($1)`,
     [tables],
   )
-  if (total.rows[0].n !== tables.length + 2 || policies.rowCount !== total.rows[0].n)
+  if (total.rows[0].n !== tables.length + 3 || policies.rowCount !== total.rows[0].n)
     throw Error('Politiques inattendues')
   function policy(table: Table, name: string, expression: string, mode = 'PERMISSIVE', command = 'ALL') {
     if (
@@ -55,6 +108,13 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     'SELECT',
   )
   policy('saved_views', 'my_views', '(user_id = ps_actor())', 'RESTRICTIVE')
+  policy(
+    'portal_access',
+    'portal_lookup',
+    "((token_hash = ps_portal_hash()) AND (status = 'ACTIVE'::text))",
+    'PERMISSIVE',
+    'SELECT',
+  )
 
   const active =
     await c.query(`select c.relname,t.tgname,p.proname from pg_trigger t join pg_class c on c.oid=t.tgrelid
@@ -70,6 +130,24 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     ['encumbrances', 'mortgage_sync', 'ps_mortgage'],
     ['payments', 'check_payment', 'ps_cash'],
     ['users', 'disable_access', 'ps_remove_devices'],
+    ['reservation_options', 'option_guard', 'ps_option_guard'],
+    ['waitlist_entries', 'waitlist_guard', 'ps_waitlist_guard'],
+    ['prepared_notifications', 'notification_guard', 'ps_notification_guard'],
+    ['vefa_profiles', 'vefa_profile_guard', 'ps_vefa_profile_guard'],
+    ['vefa_profile_lines', 'vefa_line_guard', 'ps_vefa_line_guard'],
+    ['construction_milestones', 'milestone_guard', 'ps_milestone_guard'],
+    ['deal_installments', 'installment_guard', 'ps_installment_guard'],
+    ['fund_calls', 'fund_call_guard', 'ps_fund_call_guard'],
+    ['cheques', 'cheque_guard', 'ps_cheque_guard'],
+    ['bank_remittances', 'remittance_guard', 'ps_remittance_guard'],
+    ['units', 'unit_title_seed', 'ps_unit_title_seed'],
+    ['unit_titles', 'unit_title_guard', 'ps_unit_title_guard'],
+    ['unit_titles', 'unit_title_sync', 'ps_unit_title_sync'],
+    ['title_events', 'title_events_append_only', 'ps_append_only'],
+    ['privacy_consents', 'privacy_consents_append_only', 'ps_append_only'],
+    ['generated_documents', 'generated_document_guard', 'ps_generated_document_guard'],
+    ['portal_access', 'portal_access_guard', 'ps_portal_access_guard'],
+    ['portal_requests', 'portal_request_guard', 'ps_portal_request_guard'],
     ...tables
       .filter((t) => t !== 'tenants' && t !== 'audit_logs')
       .map((t) => [t, 'audit_change', 'ps_log']),
@@ -91,9 +169,61 @@ from pg_index where indisvalid and indisunique and indisready and indpred is not
     ],
     [
       'uq_validated_stage',
-      'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE (validated_at IS NOT NULL)',
+      'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE ((validated_at IS NOT NULL) AND (undone_at IS NULL))',
     ],
     ['one_unreleased', 'encumbrances USING btree (tenant_id, unit_id) WHERE (released_at IS NULL)'],
+    [
+      'uq_one_active_option_per_unit',
+      "reservation_options USING btree (tenant_id, unit_id) WHERE (status = 'ACTIVE'::text)",
+    ],
+    [
+      'uq_one_offered_waitlist_per_unit',
+      "waitlist_entries USING btree (tenant_id, unit_id) WHERE (status = 'OFFERED'::text)",
+    ],
+    [
+      'uq_live_waitlist_client_per_unit',
+      "waitlist_entries USING btree (tenant_id, unit_id, client_id) WHERE (status = ANY (ARRAY['WAITING'::text, 'OFFERED'::text]))",
+    ],
+    [
+      'uq_prepared_notification_dedupe',
+      "prepared_notifications USING btree (tenant_id, dedupe_key) WHERE (status = 'PREPARED'::text)",
+    ],
+    [
+      'uq_one_active_vefa_profile_per_project',
+      "vefa_profiles USING btree (tenant_id, project_id) WHERE ((status = 'ACTIVE'::text) AND (project_id IS NOT NULL))",
+    ],
+    [
+      'uq_one_active_vefa_profile_per_tenant',
+      "vefa_profiles USING btree (tenant_id) WHERE ((status = 'ACTIVE'::text) AND (project_id IS NULL))",
+    ],
+    [
+      'uq_active_vefa_line_key',
+      'vefa_profile_lines USING btree (tenant_id, profile_id, milestone_key) WHERE is_active',
+    ],
+    [
+      'uq_live_milestone_key',
+      "construction_milestones USING btree (tenant_id, project_id, milestone_key) WHERE (status <> 'CANCELLED'::text)",
+    ],
+    [
+      'uq_one_issued_call_per_installment',
+      "fund_calls USING btree (tenant_id, installment_id) WHERE (status = 'ISSUED'::text)",
+    ],
+    [
+      'uq_live_cheque_number',
+      "cheques USING btree (tenant_id, lower(TRIM(BOTH FROM bank)), upper(TRIM(BOTH FROM cheque_number))) WHERE (status <> 'CANCELLED'::text)",
+    ],
+    [
+      'uq_one_active_portal_per_deal',
+      "portal_access USING btree (tenant_id, deal_id) WHERE (status = 'ACTIVE'::text)",
+    ],
+    [
+      'uq_active_document_template_name',
+      'document_templates USING btree (tenant_id, lower(TRIM(BOTH FROM name))) WHERE is_active',
+    ],
+    [
+      'uq_unit_title_tf',
+      'unit_titles USING btree (tenant_id, tf_individuel) WHERE (tf_individuel IS NOT NULL)',
+    ],
     [
       'uq_live_device',
       'access_devices USING btree (tenant_id, user_id, fingerprint) WHERE (revoked_at IS NULL)',

@@ -16,11 +16,11 @@ import {
 import { useApp, initials } from './context'
 import { can, label, money, dateFR } from '../lib/shared'
 import { stat, totals, type Row } from '../lib/model'
-export const steps = [
+export const stepsFor = (days: number) => [
   { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#535647', bg: '#efeee7' },
   { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#8a641c', bg: '#faf1d8' },
   { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#104c32', bg: '#e2f1e7' },
-  { key: 'late', title: 'Retards > 30 j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
+  { key: 'late', title: 'Retards > ' + days + ' j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
 ]
 const segments = [
   ['AVAILABLE', 'Disponibles', '#104c32'],
@@ -120,7 +120,7 @@ export default function Home() {
   return (
     <div className="dashboard">
       <div className="kpis">
-        {steps.map(({ key, title, icon: Icon, color, bg }) => {
+        {stepsFor(data.settings.notary_reminder_days).map(({ key, title, icon: Icon, color, bg }) => {
           const list =
             key === 'late'
               ? late
@@ -250,7 +250,180 @@ export default function Home() {
         </section>
       </div>
       {can(role, 'DAF') && <Financial short />}
+      {data.vefaAlerts.length > 0 && (
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Alertes VEFA <span className="counter">{data.vefaAlerts.length}</span>
+            </h2>
+            <button className="link" onClick={() => go('settings', 'vefa')}>
+              Profils, permis & jalons
+            </button>
+          </div>
+          <div className="priority">
+            {data.vefaAlerts.slice(0, 5).map((a, i) => {
+              const row = a.deal_id ? rows.deals.find((r) => r.id === a.deal_id) : undefined
+              return (
+                <button key={i} onClick={() => (row ? open('detail', row) : go('settings', 'vefa'))}>
+                  <div className="flex-1 min-w-0">
+                    <strong>{a.message}</strong>
+                    <small>Alertes paramétrables, sans blocage. Paramètres sous la responsabilité de la société ; ne remplacent pas un notaire, un expert-comptable ni un conseil juridique.</small>
+                  </div>
+                  <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                    {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {data.collectionSummary && can(role, 'DAF', 'COMPTABLE') && (
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Chèques & reste à recouvrer <span className="counter">{data.collectionAlerts.length}</span>
+            </h2>
+            <button className="link" onClick={() => go('settings', 'cheques')}>
+              Portefeuille, remises & alertes
+            </button>
+          </div>
+          <p className="notice">
+            Reste à recouvrer {money(data.collectionSummary.remaining_cents / 100)} · couvert par chèques{' '}
+            {money(data.collectionSummary.covered_cents / 100)} · reste net{' '}
+            {money(data.collectionSummary.net_cents / 100)} · dont échu{' '}
+            {money(data.collectionSummary.overdue_cents / 100)}. Portefeuille{' '}
+            {money(data.collectionSummary.portfolio_cents / 100)} (
+            {data.collectionSummary.portfolio_count}), échéances 30 j{' '}
+            {money(data.collectionSummary.due_30d_cents / 100)}, remis{' '}
+            {money(data.collectionSummary.remitted_cents / 100)}, impayés{' '}
+            {money(data.collectionSummary.unpaid_cents / 100)}.
+          </p>
+          <div className="priority">
+            {data.collectionAlerts.slice(0, 5).map((a, i) => {
+              const row = a.deal_id ? rows.deals.find((r) => r.id === a.deal_id) : undefined
+              return (
+                <button key={i} onClick={() => (row ? open('detail', row) : go('settings', 'cheques'))}>
+                  <div className="flex-1 min-w-0">
+                    <strong>{a.message}</strong>
+                    <small>
+                      Chèque en portefeuille ≠ encaissé : seul le sort bancaire crée le paiement.
+                    </small>
+                  </div>
+                  <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                    {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                  </span>
+                  <ChevronRight size={16} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {(data.titleAlerts.length > 0 ||
+        data.portalRequests.some((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')) &&
+        can(role, 'DAF', 'JURIDIQUE') && (
+          <section className="panel attention">
+            <div className="panelTop">
+              <h2>
+                TF, mainlevées & portail acquéreur{' '}
+                <span className="counter">
+                  {data.titleAlerts.length +
+                    data.portalRequests.filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                      .length}
+                </span>
+              </h2>
+              <button className="link" onClick={() => go('settings', 'titles')}>
+                Suivi TF & alertes
+              </button>
+            </div>
+            <div className="priority">
+              {data.titleAlerts.slice(0, 4).map((a, i) => {
+                const row = a.unit_id ? rows.units.find((r) => r.u.id === a.unit_id) : undefined
+                return (
+                  <button key={'t' + i} onClick={() => (row ? open('detail', row) : go('settings', 'titles'))}>
+                    <div className="flex-1 min-w-0">
+                      <strong>{a.message}</strong>
+                      <small>Éclatement, TF individuel, quote-parts et mainlevées, lot par lot.</small>
+                    </div>
+                    <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>
+                      {a.severity === 'danger' ? 'Urgent' : 'À vérifier'}
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                )
+              })}
+              {data.portalRequests
+                .filter((r) => r.status === 'OPEN' || r.status === 'IN_PROGRESS')
+                .slice(0, 4)
+                .map((req) => {
+                  const row = rows.deals.find((r) => r.d?.id === req.deal_id)
+                  return (
+                    <button key={req.id} onClick={() => (row ? open('detail', row) : go('settings', 'portal'))}>
+                      <div className="flex-1 min-w-0">
+                        <strong>
+                          Demande portail · {req.subject}
+                        </strong>
+                        <small>
+                          {row?.u.lot_code} · {row?.client} · {label(req.status)}
+                        </small>
+                      </div>
+                      <span className="badge waiting">SAV</span>
+                      <ChevronRight size={16} />
+                    </button>
+                  )
+                })}
+            </div>
+          </section>
+        )}
       <div className="twocol">
+        <section className="panel">
+          <div className="panelTop">
+            <h2>
+              Options & liste d’attente{' '}
+              <span className="counter">{data.options.filter((o) => o.status === 'ACTIVE').length}</span>
+            </h2>
+            <button className="link" onClick={() => go('units', 'reserved')}>
+              Voir les lots réservés
+            </button>
+          </div>
+          {data.options
+            .filter((o) => o.status === 'ACTIVE')
+            .sort((a, b) => a.expires_at.localeCompare(b.expires_at))
+            .slice(0, 4)
+            .map((o) => {
+              const row = rows.units.find((r) => r.u.id === o.unit_id)
+              return (
+                <button key={o.id} className="listline" onClick={() => row && open('detail', row)}>
+                  <Building2 size={17} />
+                  <div>
+                    <strong>
+                      {row?.u.lot_code} · {o.client_name}
+                    </strong>
+                    <small>Expiration automatique le {dateFR(o.expires_at)}</small>
+                  </div>
+                  <span className="badge reserved">Option</span>
+                </button>
+              )
+            })}
+          {!data.options.some((o) => o.status === 'ACTIVE') && (
+            <p className="empty">Aucune option en cours.</p>
+          )}
+          <p className="notice">
+            {data.waitlist.filter((w) => w.status === 'WAITING' || w.status === 'OFFERED').length}{' '}
+            candidat(s) en liste d’attente ·{' '}
+            {data.notifications.filter((n) => n.status === 'PREPARED').length} relance(s) notaire
+            préparée(s), sans envoi externe.
+          </p>
+          {can(role, 'JURIDIQUE', 'DAF') && late.length > 0 && (
+            <button className="btn" onClick={() => open('prepareNotaryReminders')}>
+              Préparer les relances dues
+            </button>
+          )}
+        </section>
         <section className="panel">
           <div className="panelTop">
             <h2>Mainlevées à suivre</h2>

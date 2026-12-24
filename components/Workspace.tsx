@@ -31,6 +31,7 @@ import Home from './Home'
 import TableView from './TableView'
 import Preferences from './Preferences'
 import Dialogs from './Dialogs'
+import { HelpButton, OnboardingPanel } from './Autonomy'
 const icons = {
   home: LayoutDashboard,
   units: Building2,
@@ -443,6 +444,7 @@ export default function Workspace({
                   timeZone: 'UTC',
                 }).format(new Date(data.day))}
               </span>
+              <HelpButton space={page} />
               {!preview && (
                 <button
                   className="iconbtn"
@@ -486,7 +488,7 @@ export default function Workspace({
                       units: 'Inventaire des biens et suivi des mainlevées',
                       deals: 'Suivi des envois, signatures et retours du notaire',
                       vault: 'Pièces des dossiers et contrôle d’intégrité',
-                      finance: 'Encaissements, fonds séquestrés et soldes par acquéreur',
+                      finance: 'Encaissements, chèques en portefeuille, remises et reste à recouvrer',
                       settings: 'Organisation, accès et personnalisation de votre espace',
                     }[page]
                   }
@@ -510,6 +512,11 @@ export default function Workspace({
                     </select>
                   </label>
                 )}
+                {page === 'finance' && !preview && can(role, 'DAF', 'COMPTABLE') && (
+                  <button className="btn" onClick={() => open('bankRemittance')}>
+                    Remise en banque
+                  </button>
+                )}
                 {page === 'units' && !preview && can(role, 'JURIDIQUE') && (
                   <button className="btn" onClick={() => open('import')}>
                     <Upload />
@@ -530,6 +537,7 @@ export default function Workspace({
                 )}
               </div>
             </div>
+            {page === 'home' && <OnboardingPanel />}
             {page === 'home' ? (
               <Home />
             ) : page === 'settings' ? (

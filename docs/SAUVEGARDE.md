@@ -1,6 +1,6 @@
 # ORO STOCKS · Sauvegarder et vérifier une société
 
-Le serveur de sauvegarde lit les 14 tables métier de la société désignée avec le rôle applicatif dans une transaction PostgreSQL en lecture seule. La version 1.0.7 conserve les vues de chaque utilisateur, les autorisations des appareils, le journal et les PDF liés aux actes. Elle exclut les autres sociétés, les fichiers de préparation, les objets Cloudinary sans acte, les secrets serveur et les rôles PostgreSQL. Prévoir une configuration et une copie par société. Conserver séparément les originaux, la préparation, les secrets, la clé de sauvegarde et le code de la version utilisée.
+Le serveur de sauvegarde lit les 34 tables métier de la société désignée avec le rôle applicatif dans une transaction PostgreSQL en lecture seule. Elle conserve les vues de chaque utilisateur, les autorisations des appareils, le journal et les PDF liés aux actes. Elle exclut les autres sociétés, les fichiers de préparation, les objets Cloudinary sans acte, les secrets serveur et les rôles PostgreSQL. Les copies antérieures au lot 2 (14 tables) et au lot 3 (25 tables) et au lot 4 (27 tables) et au lot 5 (34 tables) restent restaurables : les tables ajoutées ensuite comptent alors pour zéro ligne. Prévoir une configuration et une copie par société. Conserver séparément les originaux, la préparation, les secrets, la clé de sauvegarde et le code de la version utilisée.
 
 Chaque copie est complète. Le programme charge une table à la fois en mémoire puis télécharge chaque PDF et vérifie son SHA-256. Les fichiers et le manifeste sont chiffrés avec AES-256-GCM. Les noms de fichiers révèlent les noms des tables et les identifiants techniques des actes. Garder le dossier privé. La lecture Cloudinary consomme du trafic. Mesurer sa consommation et l’espace disque avant de programmer la tâche. Aucune ancienne copie n’est supprimée automatiquement.
 
@@ -78,3 +78,22 @@ En cas d’incident, suspendre les écritures et préserver la source. Pour une 
 ## Recette locale durable
 
 Le lanceur Linux effectue automatiquement une copie chiffrée des données fictives au démarrage puis toutes les 24 heures après la fin de la précédente, tant que le processus reste ouvert. Une erreur au démarrage empêche l’ouverture. Une erreur ultérieure est signalée au terminal et suivie d’une nouvelle tentative une heure plus tard. Chaque copie fait l’objet d’une restauration isolée et d’un contrôle des PDF. Les copies sont dans ~/.oro-stocks/sauvegardes et les paramètres de récupération dans ~/.oro-stocks/cles. Conserver une copie séparée de ces clés. La vérification hors ligne utilise la commande backup:verify avec le fichier .env correspondant à la société et le dossier de copie. Surveiller l’espace disponible. Cette copie locale est indépendante de la sauvegarde du serveur partagé et de la préparation privée du référentiel.
+
+## Avant toute migration (005 à 011)
+
+Avant `npm run db:migrate` sur une base existante, dans cet ordre :
+1. Créer une sauvegarde par société (`npm run backup:create`) et la
+   vérifier (`npm run backup:verify`), restauration isolée comprise.
+2. Conserver hors dépôt les secrets du serveur (`AUTH_SECRET`,
+   `CIN_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY` et leurs rotations) : la
+   sauvegarde ne les contient pas, et sans eux CIN et TOTP chiffrés sont
+   illisibles.
+3. Lancer `npm run db:migrate` pendant une fenêtre de maintenance ; les
+   migrations 005 à 011 s'appliquent dans l'ordre, une seule fois chacune
+   (empreintes dans `ps_migrations`).
+4. Contrôler connexion, journal d'audit et un dossier témoin avant de
+   rouvrir les écritures.
+
+La livraison du code 1.8.0 ne touche aucune base de production : la
+migration 011 ne s'applique qu'à l'exécution explicite de `db:migrate`
+par l'exploitant, après sauvegarde vérifiée.

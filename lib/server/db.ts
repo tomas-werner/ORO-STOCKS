@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import { sql, eq, and, isNull, gt } from 'drizzle-orm'
 import { devices, users, tenants } from '../../db/schema'
 import { Fault, check } from '../shared'
+import { verifyUserTotp } from './totp'
 const globalPg = globalThis as typeof globalThis & { promoPool?: pg.Pool }
 export function db() {
   if (!process.env.DATABASE_URL) throw new Fault('Connexion PostgreSQL à configurer', 503)
@@ -47,7 +48,7 @@ async function active(tx: Tx, email: string) {
     .where(and(eq(users.email, email), eq(users.is_active, true)))
     .orderBy(users.tenant_id)
 }
-async function authorized(tx: Tx, email: string, access: Access, signingIn = false) {
+async function authorized(tx: Tx, email: string, access: Access, signingIn = false, totpCode?: string) {
   const list = []
   for (const u of await active(tx, email)) {
     await context(tx, u.tenant_id, u.id)
@@ -84,11 +85,24 @@ async function authorized(tx: Tx, email: string, access: Access, signingIn = fal
       grant = device.id
     }
     if (!signingIn && !access.grants.includes(grant)) continue
-    if (signingIn)
+    if (signingIn) {
+      // Second facteur : si activé pour cette société, un code TOTP valide
+      // et non rejoué est exigé ; sinon cette société n'est pas accordée
+      // (les sociétés sans TOTP de la même adresse restent accessibles).
+      let counter: number | null = null
+      if (current.totp_enabled_at) {
+        counter = verifyUserTotp(u.tenant_id, current, totpCode)
+        if (counter === null) continue
+      }
       await tx
         .update(users)
-        .set({ auth_provider: access.mode === 'local' ? 'LOCAL' : 'DEVICE', last_login_at: sql`now()` })
+        .set({
+          auth_provider: access.mode === 'local' ? 'LOCAL' : 'DEVICE',
+          last_login_at: sql`now()`,
+          ...(counter !== null ? { totp_last_counter: counter } : {}),
+        })
         .where(and(eq(users.tenant_id, u.tenant_id), eq(users.id, u.id)))
+    }
     list.push({ ...current, grant })
   }
   return list
@@ -105,8 +119,10 @@ export async function demoAccount(email: string): Promise<Principal> {
   const grants = await db().transaction(async (tx) => (await active(tx, email)).map((u) => u.access_id))
   return { email, access: { mode: 'local', grants } }
 }
-export async function startAccess(email: string, access: Access) {
-  return db().transaction(async (tx) => (await authorized(tx, email, access, true)).map((u) => u.grant))
+export async function startAccess(email: string, access: Access, totpCode?: string) {
+  return db().transaction(async (tx) =>
+    (await authorized(tx, email, access, true, totpCode)).map((u) => u.grant),
+  )
 }
 export async function scoped<T>(
   who: Principal,

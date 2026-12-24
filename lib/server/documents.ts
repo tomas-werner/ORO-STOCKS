@@ -8,6 +8,7 @@ import { acts, deals, units, logs } from '../../db/schema'
 import { allow, check, Fault } from '../shared'
 import { type Principal, scoped, type Tx, type Actor } from './db'
 import { localDemo } from './session'
+import { pdfActiveContent } from '../production'
 const limit = 10 * 1024 * 1024
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 const now = () => Math.floor(Date.now() / 1000)
@@ -76,8 +77,9 @@ export function pdfHash(bytes: Buffer) {
     bytes.length > 10 &&
       bytes.length <= limit &&
       bytes.subarray(0, 5).toString() === '%PDF-' &&
-      bytes.subarray(-2048).includes('%%EOF'),
-    'PDF invalide ou supérieur à 10 Mo',
+      bytes.subarray(-2048).includes('%%EOF') &&
+      pdfActiveContent(bytes).length === 0,
+    'PDF invalide, supérieur à 10 Mo ou contenant du contenu actif refusé',
   )
   return sha(bytes)
 }
