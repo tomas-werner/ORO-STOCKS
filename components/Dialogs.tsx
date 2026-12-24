@@ -9,6 +9,7 @@ import { TITLE_NOTICE, TITLE_EVENT_KINDS, titleEventLabel, titleStatusLabel } fr
 import { DOCUMENT_NOTICE, DOCUMENT_KINDS, documentKindLabel, documentLanguageLabel, documentKeys } from '../lib/bilingual'
 import { PRIVACY_NOTICE, CONSENT_PURPOSES, consentPurposeLabel } from '../lib/privacy'
 import { explainImportError } from '../lib/autonomy'
+import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
 import { downloadBlob } from './context'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
@@ -89,6 +90,11 @@ const titles: Record<string, string> = {
   recordConsent: 'Consentement loi 09-08',
   exportClientData: 'Export des données acquéreur',
   anonymizeClient: 'Anonymiser l’acquéreur',
+  cancelResiliation: 'Annuler la résiliation',
+  totpEnroll: 'Activer le second facteur (TOTP)',
+  totpConfirm: 'Confirmer le second facteur',
+  totpDisable: 'Désactiver le second facteur',
+  totpReset: 'Réinitialiser le second facteur',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -359,7 +365,42 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       break
     case 'release':
       date('released_at', 'Date du crédit bancaire', today(), false)
-      note = 'Le paiement passera du séquestre aux fonds encaissés. Cette opération est définitive.'
+      add(
+        'reason',
+        deal?.status === 'CANCELLED' && rules.escrow_release_reason_required
+          ? 'Motif du déblocage après résiliation'
+          : 'Motif (tracé au journal)',
+        '',
+        !(deal?.status === 'CANCELLED' && rules.escrow_release_reason_required),
+      )
+      note =
+        deal?.status === 'CANCELLED'
+          ? ESCROW_NOTICE
+          : 'Le paiement passera du séquestre aux fonds encaissés, avec motif et auteur tracés au journal d’audit. Cette opération est définitive.'
+      break
+    case 'cancelResiliation':
+      add('reason', 'Motif de l’annulation')
+      note = RESILIATION_NOTICE
+      break
+    case 'totpEnroll':
+      note =
+        'Un secret à usage unique va être généré et affiché une seule fois : saisissez-le (ou le lien otpauth) dans votre application d’authentification, puis confirmez avec le code à 6 chiffres. Le secret est chiffré côté serveur et ne sera plus jamais affiché. L’activation vaut pour cette société ; répétez l’enrôlement dans chaque société où vous voulez le second facteur.'
+      break
+    case 'totpConfirm':
+      add('code', 'Code à 6 chiffres de l’application')
+      note = 'Après confirmation, ce code sera exigé à chaque connexion à cette société.'
+      break
+    case 'totpDisable':
+      add('code', 'Code à 6 chiffres actuel')
+      add('reason', 'Motif de la désactivation')
+      note = 'La désactivation est tracée au journal d’audit. Vous pourrez vous ré-enrôler ensuite.'
+      break
+    case 'totpReset':
+      add('reason', 'Motif de la réinitialisation')
+      note =
+        'Repli administrateur (téléphone perdu, application supprimée) : le second facteur de ' +
+        (u?.name || 'cet utilisateur') +
+        ' sera effacé et tracé au journal d’audit. Il devra se ré-enrôler depuis ses paramètres.'
       break
     case 'mortgage':
       add('bank', 'Banque', m?.bank)
@@ -519,6 +560,23 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       number('portal_access_days', 'Durée d’accès portail acquéreur (jours)', rules.portal_access_days)
       number('title_alert_days', 'Alerte TF / mainlevée (jours)', rules.title_alert_days)
       add('privacy_notice_version', 'Version de la notice loi 09-08', rules.privacy_notice_version)
+      number(
+        'resiliation_undo_days',
+        'Fenêtre d’annulation d’une résiliation validée (jours, 0 = interdite)',
+        rules.resiliation_undo_days,
+      )
+      select(
+        'escrow_release_after_cancel',
+        'Déblocage du séquestre après résiliation',
+        status,
+        rules.escrow_release_after_cancel ? 'yes' : 'no',
+      )
+      select(
+        'escrow_release_reason_required',
+        'Motif obligatoire pour ce déblocage',
+        status,
+        rules.escrow_release_reason_required ? 'yes' : 'no',
+      )
       add('notary_reminder_subject', 'Objet du modèle de relance', rules.notary_reminder_subject)
       list.push({
         key: 'notary_reminder_template',
@@ -527,7 +585,8 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         value: rules.notary_reminder_template,
       })
       note =
-        'Variables du modèle : {notaire}, {lot}, {projet}, {acte}, {acquereur}, {envoi}, {jours}. Ces durées sont vos règles commerciales, modifiables à tout moment ; elles ne remplacent pas les délais convenus avec les acquéreurs et les études.'
+        'Variables du modèle : {notaire}, {lot}, {projet}, {acte}, {acquereur}, {envoi}, {jours}. Ces durées sont vos règles commerciales, modifiables à tout moment ; elles ne remplacent pas les délais convenus avec les acquéreurs et les études. ' +
+        ESCROW_NOTICE
       break
     case 'prepareNotaryReminders':
     case 'prepareNotaryReminder':
@@ -1030,7 +1089,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       if (f) payload.action = 'editField'
       else payload.options = v.options?.split(',').map((o) => o.trim()) || []
     }
-    for (const name of ['is_escrow', 'is_active', 'is_archived'])
+    for (const name of ['is_escrow', 'is_active', 'is_archived', 'escrow_release_after_cancel', 'escrow_release_reason_required'])
       if (v[name]) payload[name] = v[name] === 'yes'
     if (k === 'approveDevice' || k === 'revokeDevice') payload.id = id
     if (k === 'unit') payload.availableConfirmed = v.availableConfirmed === 'on'
@@ -1039,6 +1098,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     if (k === 'correctUnit') payload.id = r!.u.id
     if (k === 'correctDeal') payload.id = deal!.id
     if (k === 'correctPayment') payload.id = id
+    if (k === 'cancelResiliation' || k === 'totpReset') payload.id = id
+    if (k === 'totpEnroll' || k === 'totpConfirm' || k === 'totpDisable') delete payload.id
+    if (k === 'release' && !v.reason) delete payload.reason
     if (k === 'archive') {
       payload.id = id
       payload.entity = dialog.entity
@@ -1124,6 +1186,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       'option_max_days',
       'waitlist_offer_days',
       'notary_reminder_days',
+      'resiliation_undo_days',
       'duration_days',
     ])
       if (v[name]) payload[name] = Number(v[name])
@@ -1180,7 +1243,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       if (v[name]) payload[name] = Number(v[name])
     // Résultats affichés une seule fois dans la fenêtre, sans fermeture :
     // jeton portail, CIN révélée, export téléchargé, document généré.
-    if (['portalAccess', 'revealClientCin', 'exportClientData', 'generateDocument'].includes(k)) {
+    if (['portalAccess', 'revealClientCin', 'exportClientData', 'generateDocument', 'totpEnroll'].includes(k)) {
       if (working) return
       setWorking(true)
       setIssue('')
@@ -1199,6 +1262,12 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
           )
           setResultTitle('Export téléchargé')
           setResultText('Export JSON des données de l’acquéreur téléchargé et journalisé.')
+        } else if (k === 'totpEnroll') {
+          setResultTitle('Secret TOTP — affichage unique, à saisir maintenant')
+          setResultText(
+            'Secret : ' + value.totp_secret + '\nLien : ' + value.totp_uri +
+            '\nPuis fermez et confirmez avec le code à 6 chiffres de votre application (Paramètres → Utilisateurs → Confirmer).',
+          )
         } else {
           setResultTitle(value.reference + ' · ' + value.document_title)
           setResultText(value.document_body + '\n\nSHA-256 · ' + value.sha256)

@@ -10,6 +10,7 @@ export default function Client({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState(''),
     [error, setError] = useState(''),
     [code, setCode] = useState(''),
+    [totp, setTotp] = useState(''),
     [busy, setBusy] = useState(false),
     [logged, setLogged] = useState(false),
     [copied, setCopied] = useState(false)
@@ -29,13 +30,15 @@ export default function Client({ mode }: { mode: Mode }) {
     setCopied(false)
     try {
       if (!pairOnly) {
-        const response = await signIn('oro', { redirect: false, email, callbackUrl: '/' })
+        const response = await signIn('oro', { redirect: false, email, totp, callbackUrl: '/' })
         if (response?.ok && !response.error) {
           setLogged(true)
           return
         }
         if (mode === 'local') {
-          setError('Adresse inconnue ou inactive. Vérifiez le compte local.')
+          setError(
+            'Adresse inconnue ou inactive, ou code d’authentification manquant ou invalide si le second facteur est activé.',
+          )
           return
         }
       }
@@ -101,6 +104,25 @@ export default function Client({ mode }: { mode: Mode }) {
                 }}
                 disabled={busy}
               />
+            </label>
+            <label>
+              Code d’authentification (si activé)
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+                maxLength={6}
+                pattern="[0-9]{6}"
+                name="totp"
+                value={totp}
+                onChange={(e) => {
+                  setTotp(e.target.value.replace(/\D/g, ''))
+                  setError('')
+                }}
+                disabled={busy}
+              />
+              <small>Second facteur TOTP : laissez vide s’il n’est pas activé pour votre compte.</small>
             </label>
             {code && (
               <section aria-live="polite" className="pairBox">

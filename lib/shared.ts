@@ -191,6 +191,11 @@ export const defaultSettings = {
   portal_access_days: 90,
   title_alert_days: 30,
   privacy_notice_version: '1.0',
+  // Version 1.8.0 : fenêtre d'annulation d'une résiliation validée
+  // (0 = interdite) et déblocage du séquestre après résiliation.
+  resiliation_undo_days: 30,
+  escrow_release_after_cancel: true,
+  escrow_release_reason_required: true,
   option_days: 7,
   option_max_days: 30,
   waitlist_offer_days: 3,

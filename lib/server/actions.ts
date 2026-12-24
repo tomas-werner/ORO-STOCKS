@@ -2,7 +2,7 @@ import { mode } from './mode'
 import { approve, revoke } from './devices'
 import { address } from './pairing'
 import { z } from 'zod'
-import { and, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import {
   units,
@@ -77,6 +77,17 @@ import { createPortalAccess } from './portal'
 import { decryptCin, encryptCin } from './privacy'
 import { getSettings as settingsOf } from './reservations'
 import { maskCin } from '../privacy'
+import {
+  escrowReleaseDecision,
+  restoredState,
+  undoResiliationDecision,
+} from '../cancellation'
+import {
+  encryptTotpSecret,
+  generateTotpSecret,
+  totpUri,
+  verifyUserTotp,
+} from './totp'
 import type { Tx, Actor } from './db'
 const id = z.uuid(),
   txt = z.string().trim().min(1).max(140),
@@ -191,7 +202,21 @@ const command = z.discriminatedUnion('action', [
     is_escrow: z.boolean(),
     vat_rate: amount.refine((v) => Number(v) <= 100),
   }),
-  z.object({ action: z.literal('release'), id, released_at: date }),
+  z.object({
+    action: z.literal('release'),
+    id,
+    released_at: date,
+    reason: z.string().trim().max(300).nullish().transform((v) => v || null),
+  }),
+  z.object({ action: z.literal('cancelResiliation'), id, reason }),
+  z.object({ action: z.literal('totpEnroll') }),
+  z.object({ action: z.literal('totpConfirm'), code: z.string().trim().regex(/^\d{6}$/) }),
+  z.object({
+    action: z.literal('totpDisable'),
+    code: z.string().trim().regex(/^\d{6}$/),
+    reason,
+  }),
+  z.object({ action: z.literal('totpReset'), id, reason }),
   z.object({
     action: z.literal('mortgage'),
     unit_id: id,
@@ -262,6 +287,9 @@ const command = z.discriminatedUnion('action', [
     portal_access_days: z.int().min(1).max(365).default(90),
     title_alert_days: z.int().min(1).max(365).default(30),
     privacy_notice_version: z.string().trim().min(1).max(40).default('1.0'),
+    resiliation_undo_days: z.int().min(0).max(365).default(30),
+    escrow_release_after_cancel: z.boolean().default(true),
+    escrow_release_reason_required: z.boolean().default(true),
   }),
   z.object({
     action: z.literal('option'),
@@ -606,6 +634,11 @@ export type CommandResult = {
   document_body?: string
   title_status?: string
   export_data?: unknown
+  totp_secret?: string
+  totp_uri?: string
+  totp_enabled?: boolean
+  deal_status?: string
+  unit_status?: string
 }
 export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<CommandResult> {
   const x = command.parse(input)
@@ -830,8 +863,30 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
       )
     }
     case 'release': {
-      allow(role, 'COMPTABLE')
-      return changed(
+      const [payment] = await tx
+        .select()
+        .from(payments)
+        .where(and(eq(payments.id, x.id), eq(payments.tenant_id, tenant_id)))
+        .for('update')
+      check(payment && !payment.is_released, 'Paiement introuvable ou déjà débloqué', 409)
+      const [dealRow] = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.tenant_id, tenant_id), eq(deals.id, payment.deal_id)))
+        .for('update')
+      check(dealRow, 'Dossier introuvable', 409)
+      const settings = await getSettings(tx, tenant_id)
+      const decision = escrowReleaseDecision({
+        dealStatus: dealRow.status,
+        allowedAfterCancel: settings.escrow_release_after_cancel,
+        reasonRequiredAfterCancel: settings.escrow_release_reason_required,
+        reason: x.reason,
+      })
+      // Après résiliation, la DAF peut aussi débloquer ; sinon comptable.
+      if (decision.afterCancel) allow(role, 'DAF', 'COMPTABLE')
+      else allow(role, 'COMPTABLE')
+      check(decision.allowed, decision.reason, 409)
+      const entry = changed(
         await tx
           .update(payments)
           .set({ is_released: true, released_at: x.released_at })
@@ -844,6 +899,227 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
           )
           .returning({ id: payments.id }),
       )
+      await trace(
+        tx,
+        actor,
+        'payments',
+        entry.id,
+        x.reason || 'Déblocage du séquestre',
+        { is_released: false, deal_status: dealRow.status, amount: payment.amount },
+        { is_released: true, released_at: x.released_at, deal_id: payment.deal_id },
+        decision.afterCancel ? 'ESCROW_RELEASED_AFTER_CANCEL' : 'ESCROW_RELEASED',
+      )
+      return entry
+    }
+    case 'cancelResiliation': {
+      const [act] = await tx
+        .select()
+        .from(acts)
+        .where(and(eq(acts.id, x.id), eq(acts.tenant_id, tenant_id)))
+        .for('update')
+      check(
+        act && act.act_type === 'RESILIATION' && !act.superseded_at,
+        'Résiliation introuvable ou déjà annulée',
+        409,
+      )
+      const [dealRow] = await tx
+        .select()
+        .from(deals)
+        .where(and(eq(deals.tenant_id, tenant_id), eq(deals.id, act.deal_id)))
+        .for('update')
+      check(dealRow, 'Dossier introuvable', 409)
+      const [unit] = await tx
+        .select()
+        .from(units)
+        .where(and(eq(units.tenant_id, tenant_id), eq(units.id, dealRow.unit_id)))
+        .for('update')
+      check(unit, 'Lot introuvable', 409)
+      const settings = await getSettings(tx, tenant_id)
+      if (act.validated_at) {
+        allow(role, 'DAF')
+        check(dealRow.status === 'CANCELLED', 'Dossier non résilié', 409)
+      } else allow(role, 'JURIDIQUE', 'DAF')
+      const [otherDeal] = await tx
+        .select({ id: deals.id })
+        .from(deals)
+        .where(
+          and(
+            eq(deals.tenant_id, tenant_id),
+            eq(deals.unit_id, unit.id),
+            ne(deals.id, dealRow.id),
+            sql`${deals.status} IN ('DRAFT','ACTIVE')`,
+          ),
+        )
+      const [liveOption] = await tx
+        .select({ id: reservationOptions.id })
+        .from(reservationOptions)
+        .where(
+          and(
+            eq(reservationOptions.tenant_id, tenant_id),
+            eq(reservationOptions.unit_id, unit.id),
+            eq(reservationOptions.status, 'ACTIVE'),
+          ),
+        )
+      const decision = undoResiliationDecision({
+        validatedAt: act.validated_at,
+        windowDays: settings.resiliation_undo_days,
+        unitStatus: unit.status,
+        unitReengaged: !!(otherDeal || liveOption),
+      })
+      check(decision.allowed, decision.reason, 409)
+      const validated = (
+        await tx
+          .select({ act_type: acts.act_type })
+          .from(acts)
+          .where(
+            and(
+              eq(acts.tenant_id, tenant_id),
+              eq(acts.deal_id, dealRow.id),
+              sql`${acts.validated_at} IS NOT NULL`,
+              isNull(acts.superseded_at),
+              ne(acts.id, act.id),
+            ),
+          )
+      ).map((a) => a.act_type)
+      const restored = restoredState(validated)
+      // Ouvre uniquement le chemin d'annulation de cet acte (gardes SQL).
+      await tx.execute(sql`select set_config('app.resiliation_undo',${act.id},true)`)
+      await tx
+        .update(acts)
+        .set({ superseded_at: sql`now()`, undone_at: sql`now()` })
+        .where(and(eq(acts.id, act.id), eq(acts.tenant_id, tenant_id)))
+      // Restaure l'acte en cours remplacé à la préparation (le plus récent).
+      const [replaced] = await tx
+        .select()
+        .from(acts)
+        .where(
+          and(
+            eq(acts.tenant_id, tenant_id),
+            eq(acts.deal_id, dealRow.id),
+            isNull(acts.validated_at),
+            sql`${acts.superseded_at} IS NOT NULL`,
+            ne(acts.id, act.id),
+          ),
+        )
+        .orderBy(desc(acts.created_at))
+        .limit(1)
+        .for('update')
+      if (replaced)
+        await tx
+          .update(acts)
+          .set({ superseded_at: null })
+          .where(and(eq(acts.id, replaced.id), eq(acts.tenant_id, tenant_id)))
+      await tx
+        .update(deals)
+        .set({
+          ...(act.validated_at ? { status: restored.dealStatus } : {}),
+          cancellation_reason: null,
+          penalty_retained: '0.00',
+        })
+        .where(and(eq(deals.id, dealRow.id), eq(deals.tenant_id, tenant_id)))
+      if (act.validated_at && restored.unitStatus !== unit.status)
+        await tx
+          .update(units)
+          .set({ status: restored.unitStatus })
+          .where(and(eq(units.id, unit.id), eq(units.tenant_id, tenant_id)))
+      await trace(
+        tx,
+        actor,
+        'notary_acts',
+        act.id,
+        x.reason,
+        {
+          deal_status: dealRow.status,
+          unit_status: unit.status,
+          cancellation_reason: dealRow.cancellation_reason,
+          penalty_retained: dealRow.penalty_retained,
+          validated_at: act.validated_at,
+        },
+        {
+          deal_status: act.validated_at ? restored.dealStatus : dealRow.status,
+          unit_status: act.validated_at ? restored.unitStatus : unit.status,
+          restored_act_id: replaced?.id ?? null,
+        },
+        'RESILIATION_UNDONE',
+      )
+      return {
+        id: act.id,
+        deal_status: act.validated_at ? restored.dealStatus : dealRow.status,
+        unit_status: act.validated_at ? restored.unitStatus : unit.status,
+      }
+    }
+    case 'totpEnroll':
+    case 'totpConfirm':
+    case 'totpDisable':
+    case 'totpReset': {
+      const targetId = x.action === 'totpReset' ? x.id : actor.id
+      if (x.action === 'totpReset') allow(role)
+      const [target] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.id, targetId), eq(users.tenant_id, tenant_id)))
+        .for('update')
+      check(target, 'Compte introuvable', 409)
+      const clear = {
+        totp_ciphertext: null,
+        totp_iv: null,
+        totp_tag: null,
+        totp_key_id: null,
+        totp_enabled_at: null,
+        totp_last_counter: null,
+      }
+      if (x.action === 'totpEnroll') {
+        check(!target.totp_enabled_at, 'TOTP déjà activé : désactivez-le avant un nouvel enrôlement', 409)
+        const secret = generateTotpSecret()
+        await tx
+          .update(users)
+          .set({
+            ...encryptTotpSecret(tenant_id, target.id, secret),
+            totp_enabled_at: null,
+            totp_last_counter: null,
+          })
+          .where(and(eq(users.id, target.id), eq(users.tenant_id, tenant_id)))
+        await trace(
+          tx, actor, 'users', target.id, 'Enrôlement TOTP commencé',
+          { totp_enabled: false }, { totp_enabled: false, pending: true }, 'TOTP_ENROLL_STARTED',
+        )
+        // Secret affiché une seule fois, jamais relu ensuite.
+        return { id: target.id, totp_secret: secret, totp_uri: totpUri(secret, target.email), totp_enabled: false }
+      }
+      if (x.action === 'totpConfirm') {
+        check(target.totp_ciphertext && !target.totp_enabled_at, 'Aucun enrôlement TOTP en attente', 409)
+        const counter = verifyUserTotp(tenant_id, target, x.code)
+        check(counter !== null, 'Code TOTP invalide', 422)
+        await tx
+          .update(users)
+          .set({ totp_enabled_at: sql`now()`, totp_last_counter: counter })
+          .where(and(eq(users.id, target.id), eq(users.tenant_id, tenant_id)))
+        await trace(
+          tx, actor, 'users', target.id, 'TOTP activé après confirmation du code',
+          { totp_enabled: false }, { totp_enabled: true }, 'TOTP_ENABLED',
+        )
+        return { id: target.id, totp_enabled: true }
+      }
+      if (x.action === 'totpDisable') {
+        check(target.totp_enabled_at, 'TOTP non activé', 409)
+        check(verifyUserTotp(tenant_id, target, x.code) !== null, 'Code TOTP invalide', 422)
+        await tx.update(users).set(clear)
+          .where(and(eq(users.id, target.id), eq(users.tenant_id, tenant_id)))
+        await trace(
+          tx, actor, 'users', target.id, x.reason,
+          { totp_enabled: true }, { totp_enabled: false }, 'TOTP_DISABLED',
+        )
+        return { id: target.id, totp_enabled: false }
+      }
+      // totpReset : repli administrateur (téléphone perdu, clé illisible).
+      check(target.totp_ciphertext || target.totp_enabled_at, 'Aucun TOTP à réinitialiser', 409)
+      await tx.update(users).set(clear)
+        .where(and(eq(users.id, target.id), eq(users.tenant_id, tenant_id)))
+      await trace(
+        tx, actor, 'users', target.id, x.reason,
+        { totp_enabled: !!target.totp_enabled_at }, { totp_enabled: false }, 'TOTP_RESET',
+      )
+      return { id: target.id, totp_enabled: false }
     }
     case 'mortgage': {
       legal()

@@ -123,6 +123,35 @@ export default function Preferences() {
                 ? 'Ces comptes fictifs illustrent les cinq rôles. La liste réelle est réservée aux administrateurs de la société.'
                 : 'Liste privée des adresses autorisées. Seuls les administrateurs de cette société peuvent la consulter et la modifier.'}
             </p>
+            {!preview && (
+              <section>
+                <h3>Mon second facteur (TOTP)</h3>
+                <p>
+                  {data.user.totp_enabled
+                    ? 'Activé pour cette société : le code à 6 chiffres de votre application d’authentification est exigé à chaque connexion. Téléphone perdu : un administrateur peut réinitialiser votre second facteur (motif et audit), puis vous vous ré-enrôlez ici.'
+                    : data.user.totp_pending
+                      ? 'Enrôlement commencé : confirmez avec le code à 6 chiffres de votre application pour activer le second facteur sur cette société.'
+                      : 'Non activé pour cette société. Activez-le pour exiger un code à 6 chiffres en plus du navigateur autorisé à chaque connexion.'}
+                </p>
+                <div className="actions">
+                  {!data.user.totp_enabled && (
+                    <button className="btn primary" onClick={() => open('totpEnroll')}>
+                      {data.user.totp_pending ? 'Générer un nouveau secret' : 'Activer le second facteur'}
+                    </button>
+                  )}
+                  {data.user.totp_pending && (
+                    <button className="btn" onClick={() => open('totpConfirm')}>
+                      Confirmer avec le code
+                    </button>
+                  )}
+                  {data.user.totp_enabled && (
+                    <button className="btn danger" onClick={() => open('totpDisable')}>
+                      Désactiver
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
             <div className="accessTable">
               <table>
                 <thead>
@@ -158,7 +187,10 @@ export default function Preferences() {
                             </div>
                           ))}
                         </td>
-                        <td>{label(u.role)}</td>
+                        <td>
+                          {label(u.role)}
+                          <small>{u.totp_enabled_at ? ' · TOTP activé' : ' · TOTP non activé'}</small>
+                        </td>
                         <td>
                           <span className={'badge ' + (u.is_active ? 'received' : 'waiting')}>
                             {u.is_active ? 'Actif' : 'Inactif'}
@@ -183,6 +215,14 @@ export default function Preferences() {
                               >
                                 <Pencil />
                               </button>
+                              {u.totp_enabled_at && (
+                                <button
+                                  className="btn"
+                                  onClick={() => open('totpReset', undefined, u.id)}
+                                >
+                                  Réinitialiser TOTP
+                                </button>
+                              )}
                               {data.accessMode === 'device' && u.is_active && (
                                 <button
                                   className="btn"
@@ -218,6 +258,19 @@ export default function Preferences() {
               ['Durée d’accès portail acquéreur', data.settings.portal_access_days + ' jours'],
               ['Alerte TF / mainlevée', data.settings.title_alert_days + ' jours'],
               ['Version de la notice loi 09-08', data.settings.privacy_notice_version],
+              [
+                'Fenêtre d’annulation d’une résiliation validée',
+                data.settings.resiliation_undo_days === 0
+                  ? 'Interdite (0 jour)'
+                  : data.settings.resiliation_undo_days + ' jours',
+              ],
+              [
+                'Déblocage du séquestre après résiliation',
+                data.settings.escrow_release_after_cancel
+                  ? 'Autorisé, tracé' +
+                    (data.settings.escrow_release_reason_required ? ', motif obligatoire' : '')
+                  : 'Interdit',
+              ],
             ].map(([k, v]) => (
               <div className="listline" key={k}>
                 <strong>{k}</strong>

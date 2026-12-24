@@ -109,10 +109,34 @@ export function totpCode(secretBase32: string, atMs = Date.now(), stepSeconds = 
 }
 
 export function verifyTotp(secretBase32: string, code: string, atMs = Date.now()) {
-  if (!/^\d{6}$/.test(code)) return false
-  return [-30_000, 0, 30_000].some((shift) => {
+  return verifyTotpCounter(secretBase32, code, atMs) !== null
+}
+
+// Version 1.8.0 : retourne le compteur RFC 6238 du code accepté (fenêtre
+// ±30 s) pour interdire le rejeu du même code à la connexion suivante.
+export function verifyTotpCounter(secretBase32: string, code: string, atMs = Date.now()) {
+  if (!/^\d{6}$/.test(code)) return null
+  for (const shift of [-30_000, 0, 30_000]) {
     const expected = Buffer.from(totpCode(secretBase32, atMs + shift))
     const given = Buffer.from(code)
-    return expected.length === given.length && timingSafeEqual(expected, given)
-  })
+    if (expected.length === given.length && timingSafeEqual(expected, given))
+      return Math.floor((atMs + shift) / 1000 / 30)
+  }
+  return null
+}
+
+export function base32Encode(bytes: Buffer) {
+  let bits = 0
+  let buffer = 0
+  let out = ''
+  for (const byte of bytes) {
+    buffer = (buffer << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      out += BASE32[(buffer >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  if (bits > 0) out += BASE32[(buffer << (5 - bits)) & 31]
+  return out
 }

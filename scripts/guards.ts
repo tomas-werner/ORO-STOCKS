@@ -169,7 +169,7 @@ from pg_index where indisvalid and indisunique and indisready and indpred is not
     ],
     [
       'uq_validated_stage',
-      'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE (validated_at IS NOT NULL)',
+      'notary_acts USING btree (tenant_id, deal_id, act_type) WHERE ((validated_at IS NOT NULL) AND (undone_at IS NULL))',
     ],
     ['one_unreleased', 'encumbrances USING btree (tenant_id, unit_id) WHERE (released_at IS NULL)'],
     [

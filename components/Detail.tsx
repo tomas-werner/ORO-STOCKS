@@ -18,6 +18,7 @@ import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
 import { TITLE_NOTICE, quotePartText, titleEventLabel, titleStatusLabel } from '../lib/titles'
 import { documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
 import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
+import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -607,6 +608,17 @@ export default function Detail({ row: r }: { row: Row }) {
                 <Pair title="Indemnité retenue" value={money(d.penalty_retained)} />
               </>
             )}
+            {!preview &&
+              current?.act_type === 'RESILIATION' &&
+              ((pending && can(role, 'JURIDIQUE', 'DAF')) ||
+                (d.status === 'CANCELLED' && can(role, 'DAF'))) && (
+                <>
+                  <p className="notice">{RESILIATION_NOTICE}</p>
+                  <button className="btn" onClick={() => open('cancelResiliation', r, current.id)}>
+                    Annuler la résiliation
+                  </button>
+                </>
+              )}
           </section>
           {page !== 'finance' && can(role, 'JURIDIQUE', 'DAF') && (
             <>
@@ -724,7 +736,7 @@ export default function Detail({ row: r }: { row: Row }) {
                       <div>
                         <strong>{label(x.act_type)}</strong>
                         <small>
-                          {x.superseded_at ? 'Remplacé' : x.validated_at ? 'Validé' : 'En cours'} ·{' '}
+                          {x.undone_at ? 'Annulé' : x.superseded_at ? 'Remplacé' : x.validated_at ? 'Validé' : 'En cours'} ·{' '}
                           {dateFR(x.sent_at)}
                         </small>
                       </div>
@@ -758,7 +770,8 @@ export default function Detail({ row: r }: { row: Row }) {
               <Pair title="TVA sur encaissements" value={money(r.vat)} />
               {d.status === 'CANCELLED' && (
                 <p className="notice">
-                  Vérifiez les restitutions et les éventuelles indemnités hors de ce solde.
+                  Vérifiez les restitutions et les éventuelles indemnités hors de ce solde.{' '}
+                  {ESCROW_NOTICE}
                 </p>
               )}
               {data.payments
@@ -781,11 +794,16 @@ export default function Detail({ row: r }: { row: Row }) {
                         <Pencil /> Corriger
                       </button>
                     )}
-                    {!m.is_released && cash && d.status !== 'CANCELLED' && (
-                      <button className="btn" onClick={() => open('release', r, m.id)}>
-                        Débloquer
-                      </button>
-                    )}
+                    {!m.is_released &&
+                      !preview &&
+                      (d.status !== 'CANCELLED'
+                        ? cash
+                        : data.settings.escrow_release_after_cancel &&
+                          can(role, 'DAF', 'COMPTABLE')) && (
+                        <button className="btn" onClick={() => open('release', r, m.id)}>
+                          Débloquer
+                        </button>
+                      )}
                   </div>
                 ))}
               {cash && d.status !== 'CANCELLED' && r.balance > 0 && (

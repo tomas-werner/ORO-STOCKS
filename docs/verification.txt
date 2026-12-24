@@ -47,3 +47,21 @@ Vérification locale du 23/12/2026
   séquestres réglables par la société, sous sa responsabilité, ne
   remplacent pas un notaire, un expert-comptable ni un conseil juridique
 - typecheck : OK ; tests autonomie : 4/4 OK ; build Next.js : OK
+
+ORO-STOCKS 1.8.0 — TOTP, annulation résiliation, séquestre, branche oro-stocks-production
+Vérification locale du 24/12/2026 (PostgreSQL embarqué, utilisateur non privilégié)
+
+- typecheck : OK
+- tests : 107/107 OK, dont tests/lot8.test.ts 7/7 (migration 011
+  appliquée : enrôlement TOTP chiffré et confirmation, connexion avec
+  code exigé si activé, rejeu refusé, désactivation et réinitialisation
+  administrateur tracées ; annulation d'une résiliation validée par la
+  DAF avec restauration dossier/lot et audit, fenêtre paramétrable dont
+  0 = interdite, lot réengagé refusé ; déblocage du séquestre après
+  résiliation tracé avec motif et paramètres, mention ne remplace pas un
+  notaire, un expert-comptable ni un conseil juridique)
+- build Next.js : OK
+- check:access : OK ; check:preview : OK (Chrome absent localement,
+  interactif en CI)
+- Sauvegarde vérifiée obligatoire avant db:migrate (migrations 005-011,
+  docs/SAUVEGARDE.md) ; aucune base de production touchée par la livraison

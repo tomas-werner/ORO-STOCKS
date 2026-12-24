@@ -36,6 +36,7 @@ export const users = pgTable('users', {
   totp_tag: text(),
   totp_key_id: text(),
   totp_enabled_at: time(),
+  totp_last_counter: bigint({ mode: 'number' }),
 })
 export const devices = pgTable('access_devices', {
   ...base(),
@@ -121,6 +122,7 @@ export const acts = pgTable('notary_acts', {
   validated_by: uuid(),
   created_at: creation(),
   superseded_at: time(),
+  undone_at: time(),
   custom_data: custom(),
 })
 export const payments = pgTable('payments', {
@@ -185,6 +187,9 @@ export const businessSettings = pgTable('business_settings', {
   portal_access_days: integer().notNull().default(90),
   title_alert_days: integer().notNull().default(30),
   privacy_notice_version: t().default('1.0'),
+  resiliation_undo_days: integer().notNull().default(30),
+  escrow_release_after_cancel: boolean().notNull().default(true),
+  escrow_release_reason_required: boolean().notNull().default(true),
   updated_at: creation(),
   updated_by: uuid(),
 })

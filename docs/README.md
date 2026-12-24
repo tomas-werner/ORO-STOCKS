@@ -16,7 +16,7 @@ domaine ; en cas de divergence, ce fichier et le code font foi.
 
 ## Feuille de route vers la production
 
-Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
+Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du propriétaire (étiquette `v1.0.10` sur l'ancien `main`).
 
 - [x] Lot 1 fiabilité : corrections encadrées prix/surface lot, prix/acquéreur
       dossier, montant paiement, avec rôle, motif et trace d'audit avant/après ;
@@ -38,6 +38,11 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
       en lecture seule, second facteur TOTP optionnel préparé, checklist
       recette et déploiement. La recette distante réelle et l'ouverture
       métier restent des décisions d'exploitation, pas du code.
+- [x] Version 1.8.0 : TOTP branché à la connexion (enrôlement interface,
+      secret chiffré, anti-rejeu, repli administrateur), annulation
+      encadrée d'une résiliation (rôle, motif, audit, paramètres) et
+      déblocage tracé du séquestre après résiliation, sans validation
+      métier externe.
 - [x] Lot 7 autonomie : objectif produit « rendre l'utilisateur plus
       autonome ». Onboarding guidé première société reprenable, aide
       contextuelle FR/AR dans chaque espace et le portail, erreurs d'import
@@ -262,9 +267,8 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   journalisée après rapprochement.
 - Second facteur : TOTP RFC 6238 vérifié dans `lib/production.ts`,
   colonnes chiffrées optionnelles sur `users`, aucun secret en clair.
-  L'activation par utilisateur reste facultative et ne casse pas
-  l'authentification par navigateur approuvé ; l'enrôlement complet dans
-  l'interface est à activer avec la recette métier.
+  Enrôlement et vérification à la connexion livrés en 1.8.0 (voir
+  « Sécurité et résiliation »).
 - Avant ouverture réelle : recette Neon et Cloudinary réels, HTTPS cible,
   restauration distante isolée, secrets hors
   dépôt, sauvegarde vérifiée. Voir PRODUCTION.md et RECETTE.md.
@@ -285,3 +289,35 @@ Branche `oro-stocks-production`, jamais de poussée directe sur `main`.
   profils VEFA exemples paramétrables par la société (ne remplacent pas un notaire, un expert-comptable ni un conseil juridique ; la société est responsable de ses paramètres VEFA, TVA et séquestres),
   vues par défaut par rôle, présentés dans Paramètres → Autonomie &
   modèles.
+
+## Sécurité et résiliation (1.8.0)
+
+- Second facteur TOTP branché à la connexion : enrôlement dans
+  Paramètres → Utilisateurs → « Mon second facteur » (secret affiché une
+  seule fois, lien `otpauth://`, confirmation par code à 6 chiffres),
+  vérification à chaque connexion si activé pour la société, anti-rejeu
+  du même code, secret chiffré AES-256-GCM (`TOTP_ENCRYPTION_KEY`, hors
+  dépôt, jamais réaffiché). Désactivation par l'utilisateur avec code et
+  motif ; repli téléphone perdu : réinitialisation par un administrateur
+  de la société, motif et audit, puis ré-enrôlement. Sans clé configurée,
+  l'enrôlement est refusé et un TOTP déjà activé bloque la connexion de
+  cette société (fermé par défaut) jusqu'à restauration de la clé ou
+  réinitialisation admin. L'activation vaut par société.
+- Annulation d'une résiliation encadrée : abandon d'une résiliation non
+  validée par JURIDIQUE/DAF/ADMIN ; annulation d'une résiliation validée
+  réservée DAF/ADMIN, motif obligatoire, fenêtre réglée par la société
+  (`resiliation_undo_days`, 30 jours par défaut, 0 = interdite), lot non
+  réengagé uniquement. Dossier, lot et acte en cours sont restaurés,
+  l'acte annulé garde sa validation dans l'historique (`undone_at`), tout
+  est tracé au journal d'audit. Gardes SQL équivalentes (migration 011).
+- Séquestre après résiliation : déblocage tracé (date, motif, auteur,
+  audit) par COMPTABLE/DAF/ADMIN si la société l'autorise
+  (`escrow_release_after_cancel`, motif obligatoire par défaut via
+  `escrow_release_reason_required`). Saisie et correction restent
+  interdites sur un dossier résilié. Mention affichée dans l'interface :
+  ce déblocage ne vaut ni restitution ni quittance et ne remplace pas un
+  notaire, un expert-comptable ni un conseil juridique ; la société est
+  responsable de ses paramètres, sans validation métier externe.
+- Migration 011 : sauvegarde vérifiée obligatoire avant `db:migrate`
+  (voir SAUVEGARDE.md), aucune base de production n'est touchée par la
+  livraison du code.

@@ -78,3 +78,22 @@ En cas d’incident, suspendre les écritures et préserver la source. Pour une 
 ## Recette locale durable
 
 Le lanceur Linux effectue automatiquement une copie chiffrée des données fictives au démarrage puis toutes les 24 heures après la fin de la précédente, tant que le processus reste ouvert. Une erreur au démarrage empêche l’ouverture. Une erreur ultérieure est signalée au terminal et suivie d’une nouvelle tentative une heure plus tard. Chaque copie fait l’objet d’une restauration isolée et d’un contrôle des PDF. Les copies sont dans ~/.oro-stocks/sauvegardes et les paramètres de récupération dans ~/.oro-stocks/cles. Conserver une copie séparée de ces clés. La vérification hors ligne utilise la commande backup:verify avec le fichier .env correspondant à la société et le dossier de copie. Surveiller l’espace disponible. Cette copie locale est indépendante de la sauvegarde du serveur partagé et de la préparation privée du référentiel.
+
+## Avant toute migration (005 à 011)
+
+Avant `npm run db:migrate` sur une base existante, dans cet ordre :
+1. Créer une sauvegarde par société (`npm run backup:create`) et la
+   vérifier (`npm run backup:verify`), restauration isolée comprise.
+2. Conserver hors dépôt les secrets du serveur (`AUTH_SECRET`,
+   `CIN_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY` et leurs rotations) : la
+   sauvegarde ne les contient pas, et sans eux CIN et TOTP chiffrés sont
+   illisibles.
+3. Lancer `npm run db:migrate` pendant une fenêtre de maintenance ; les
+   migrations 005 à 011 s'appliquent dans l'ordre, une seule fois chacune
+   (empreintes dans `ps_migrations`).
+4. Contrôler connexion, journal d'audit et un dossier témoin avant de
+   rouvrir les écritures.
+
+La livraison du code 1.8.0 ne touche aucune base de production : la
+migration 011 ne s'applique qu'à l'exécution explicite de `db:migrate`
+par l'exploitant, après sauvegarde vérifiée.

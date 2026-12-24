@@ -42,6 +42,7 @@ import { allocateCover, collectionAlerts, collectionTotals, isLiveCheque, recove
 import { titleAlerts } from '../titles'
 import { maskCin } from '../privacy'
 import { cinEncryptionConfigured } from './privacy'
+import { totpEncryptionConfigured } from './totp'
 import { SNAPSHOT_LIMITS, snapshotPagination } from '../production'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
@@ -116,6 +117,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           role: users.role,
           is_active: users.is_active,
           last_login_at: users.last_login_at,
+          totp_enabled_at: users.totp_enabled_at,
         })
         .from(users)
         .where(eq(users.tenant_id, t))
@@ -500,8 +502,16 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
       ).map((c) => ({ ...c, cin_masked: maskCin(c.cin_last2), has_cin: !!c.cin_last2 }))
 
 
+  const [me] = await tx
+    .select({ totp_enabled_at: users.totp_enabled_at, totp_pending: users.totp_ciphertext })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.tenant_id, t)))
   return {
-    user,
+    user: {
+      ...user,
+      totp_enabled: !!me?.totp_enabled_at,
+      totp_pending: !!me?.totp_pending && !me?.totp_enabled_at,
+    },
     orgs,
     day: today(),
     projects: projectList,
@@ -647,6 +657,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           // relances restent préparées et journalisées, jamais envoyées.
           notifications: !!process.env.NOTIFICATION_PROVIDER,
           cinEncryption: cinEncryptionConfigured(),
+          totpEncryption: totpEncryptionConfigured(),
         }
       : null,
   }

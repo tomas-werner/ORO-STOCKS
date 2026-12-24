@@ -15,7 +15,11 @@ const Credentials =
     ? CredentialsModule
     : (CredentialsModule as { default: typeof CredentialsModule }).default
 
-export async function authorizeAddress(raw: unknown, headers: Record<string, string> | undefined) {
+export async function authorizeAddress(
+  raw: unknown,
+  headers: Record<string, string> | undefined,
+  totpCode?: unknown,
+) {
   const result = address.safeParse(raw),
     current = mode()
   if (
@@ -28,16 +32,20 @@ export async function authorizeAddress(raw: unknown, headers: Record<string, str
   const cookie = new NextRequest('https://localhost', { headers }).cookies.get(deviceCookie)?.value
   if (current === 'device' && !cookie) return null
   const fingerprint = current === 'device' ? deviceHash(email, cookie!) : undefined
-  const grants = await startAccess(email, { mode: current, grants: [], fingerprint })
+  const code = typeof totpCode === 'string' && /^\d{6}$/.test(totpCode.trim()) ? totpCode.trim() : undefined
+  const grants = await startAccess(email, { mode: current, grants: [], fingerprint }, code)
   return grants.length ? { id: randomUUID(), email, oro: { mode: current, grants } } : null
 }
 const emailProvider = Credentials({
   id: 'oro',
   name: 'Adresse autorisée',
-  credentials: { email: { type: 'email', label: 'Adresse e-mail' } },
+  credentials: {
+    email: { type: 'email', label: 'Adresse e-mail' },
+    totp: { type: 'text', label: 'Code d’authentification (si activé)' },
+  },
   async authorize(credentials, req) {
     try {
-      return await authorizeAddress(credentials?.email, req.headers)
+      return await authorizeAddress(credentials?.email, req.headers, credentials?.totp)
     } catch {
       return null
     }
