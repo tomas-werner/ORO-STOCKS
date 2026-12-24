@@ -77,6 +77,8 @@ import { createPortalAccess } from './portal'
 import { decryptCin, encryptCin } from './privacy'
 import { getSettings as settingsOf } from './reservations'
 import { maskCin } from '../privacy'
+import { orphanCleanupDecision } from '../orphans'
+import { cleanupOrphans } from './orphans'
 import {
   escrowReleaseDecision,
   restoredState,
@@ -290,6 +292,10 @@ const command = z.discriminatedUnion('action', [
     resiliation_undo_days: z.int().min(0).max(365).default(30),
     escrow_release_after_cancel: z.boolean().default(true),
     escrow_release_reason_required: z.boolean().default(true),
+    alert_horizon_days: z.int().min(0).max(90).default(14),
+    option_alert_days: z.int().min(0).max(30).default(3),
+    accounting_export_label: z.string().trim().min(3).max(160).default('Journal comptable ORO-STOCKS'),
+    orphan_cleanup_enabled: z.boolean().default(true),
   }),
   z.object({
     action: z.literal('option'),
@@ -542,6 +548,17 @@ const command = z.discriminatedUnion('action', [
     id,
     reason,
     confirm: z.boolean(),
+  }),
+  z.object({
+    action: z.literal('alertAck'),
+    alert_id: z.string().trim().min(3).max(300),
+    note: opt,
+  }),
+  z.object({
+    action: z.literal('orphanCleanup'),
+    public_ids: z.array(z.string().trim().min(1).max(500)).min(1).max(100),
+    reason,
+    confirmation: z.string().trim().max(40),
   }),
   z.object({
     action: z.literal('view'),
@@ -2400,6 +2417,32 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         .where(eq(clients.id, x.id))
       await trace(tx, actor, 'clients', x.id, x.reason, {}, { anonymized: true }, 'PRIVACY_ANONYMIZED')
       return { id: x.id }
+    }
+    case 'alertAck': {
+      // Centre d'alertes interne : acquittement journalisé, aucun envoi externe.
+      await tx.insert(logs).values({
+        tenant_id, actor_id: actor.id, action: 'ALERT_ACK', entity: 'alert_center',
+        details: { alert_id: x.alert_id, note: x.note || null },
+      })
+      return { id: x.alert_id }
+    }
+    case 'orphanCleanup': {
+      // Jamais automatique : admin, motif, confirmation, re-vérification.
+      const settings = await settingsOf(tx, tenant_id)
+      const referenced = (
+        await tx.select({ id: acts.cloudinary_public_id }).from(acts).where(eq(acts.tenant_id, tenant_id))
+      ).map((r) => r.id).filter(Boolean) as string[]
+      const decision = orphanCleanupDecision({
+        role, enabled: settings.orphan_cleanup_enabled, publicIds: x.public_ids,
+        referenced, reason: x.reason, confirmation: x.confirmation,
+      })
+      check(decision.allowed, decision.reason, 403)
+      const deleted = await cleanupOrphans(decision.ids)
+      await tx.insert(logs).values({
+        tenant_id, actor_id: actor.id, action: 'ORPHAN_CLEANUP', entity: 'cloudinary',
+        details: { reason: x.reason, requested: decision.ids, deleted },
+      })
+      return { id: deleted[0] || decision.ids[0], count: deleted.length }
     }
     case 'view': {
       const { action, ...data } = x

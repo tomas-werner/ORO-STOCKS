@@ -577,6 +577,10 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         status,
         rules.escrow_release_reason_required ? 'yes' : 'no',
       )
+      number('alert_horizon_days', "Centre d'alertes : horizon appels de fonds (jours)", rules.alert_horizon_days)
+      number('option_alert_days', "Centre d'alertes : option expirante (jours avant)", rules.option_alert_days)
+      add('accounting_export_label', 'Libellé des exports comptables', rules.accounting_export_label)
+      select('orphan_cleanup_enabled', 'Nettoyage des orphelins encadré (admin)', status, rules.orphan_cleanup_enabled ? 'yes' : 'no')
       add('notary_reminder_subject', 'Objet du modèle de relance', rules.notary_reminder_subject)
       list.push({
         key: 'notary_reminder_template',
@@ -1089,7 +1093,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       if (f) payload.action = 'editField'
       else payload.options = v.options?.split(',').map((o) => o.trim()) || []
     }
-    for (const name of ['is_escrow', 'is_active', 'is_archived', 'escrow_release_after_cancel', 'escrow_release_reason_required'])
+    for (const name of ['is_escrow', 'is_active', 'is_archived', 'escrow_release_after_cancel', 'escrow_release_reason_required', 'orphan_cleanup_enabled'])
       if (v[name]) payload[name] = v[name] === 'yes'
     if (k === 'approveDevice' || k === 'revokeDevice') payload.id = id
     if (k === 'unit') payload.availableConfirmed = v.availableConfirmed === 'on'
@@ -1187,6 +1191,10 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       'waitlist_offer_days',
       'notary_reminder_days',
       'resiliation_undo_days',
+      'alert_horizon_days',
+      'option_alert_days',
+      'title_alert_days',
+      'portal_access_days',
       'duration_days',
     ])
       if (v[name]) payload[name] = Number(v[name])

@@ -44,6 +44,7 @@ import { maskCin } from '../privacy'
 import { cinEncryptionConfigured } from './privacy'
 import { totpEncryptionConfigured } from './totp'
 import { SNAPSHOT_LIMITS, snapshotPagination } from '../production'
+import { internalAlerts } from '../alerts'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -502,10 +503,85 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
       ).map((c) => ({ ...c, cin_masked: maskCin(c.cin_last2), has_cin: !!c.cin_last2 }))
 
 
+  const optionsList = can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      ? await tx
+          .select({
+            id: reservationOptions.id,
+            unit_id: reservationOptions.unit_id,
+            client_id: reservationOptions.client_id,
+            client_name: clients.name,
+            client_phone: clients.phone,
+            status: reservationOptions.status,
+            agreed_price: reservationOptions.agreed_price,
+            deposit_amount: reservationOptions.deposit_amount,
+            starts_at: reservationOptions.starts_at,
+            expires_at: reservationOptions.expires_at,
+            decided_at: reservationOptions.decided_at,
+            cancel_reason: reservationOptions.cancel_reason,
+            deal_id: reservationOptions.deal_id,
+            created_at: reservationOptions.created_at,
+          })
+          .from(reservationOptions)
+          .innerJoin(
+            clients,
+            and(eq(clients.tenant_id, t), eq(clients.id, reservationOptions.client_id)),
+          )
+          .where(eq(reservationOptions.tenant_id, t))
+          .orderBy(desc(reservationOptions.created_at))
+          .limit(500)
+      : []
+  const waitlistList = can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
+      ? await tx
+          .select({
+            id: waitlistEntries.id,
+            unit_id: waitlistEntries.unit_id,
+            client_id: waitlistEntries.client_id,
+            client_name: clients.name,
+            client_phone: clients.phone,
+            status: waitlistEntries.status,
+            agreed_price: waitlistEntries.agreed_price,
+            note: waitlistEntries.note,
+            offered_at: waitlistEntries.offered_at,
+            offer_expires_at: waitlistEntries.offer_expires_at,
+            decided_at: waitlistEntries.decided_at,
+            cancel_reason: waitlistEntries.cancel_reason,
+            option_id: waitlistEntries.option_id,
+            created_at: waitlistEntries.created_at,
+          })
+          .from(waitlistEntries)
+          .innerJoin(clients, and(eq(clients.tenant_id, t), eq(clients.id, waitlistEntries.client_id)))
+          .where(eq(waitlistEntries.tenant_id, t))
+          .orderBy(asc(waitlistEntries.created_at), asc(waitlistEntries.id))
+          .limit(500)
+      : []
+  const notificationsList = can(role, 'DAF', 'JURIDIQUE')
+      ? await tx
+          .select()
+          .from(preparedNotifications)
+          .where(eq(preparedNotifications.tenant_id, t))
+          .orderBy(desc(preparedNotifications.prepared_at))
+          .limit(200)
+      : []
   const [me] = await tx
     .select({ totp_enabled_at: users.totp_enabled_at, totp_pending: users.totp_ciphertext })
     .from(users)
     .where(and(eq(users.id, id), eq(users.tenant_id, t)))
+  // Lot 8 — centre d'alertes interne unifié + journal d'acquittement.
+  // Aucun envoi externe : lecture, action directe, acquittement tracé.
+  const alertJournal = await tx
+    .select({ id: logs.id, actor: users.name, action: logs.action, created_at: logs.created_at, details: logs.details })
+    .from(logs)
+    .leftJoin(users, and(eq(users.id, logs.actor_id), eq(users.tenant_id, t)))
+    .where(and(eq(logs.tenant_id, t), sql`${logs.action} IN ('ALERT_ACK','ORPHAN_CLEANUP','EXPORT_ACCOUNTING')`))
+    .orderBy(desc(logs.created_at)).limit(100)
+  const ackedAlerts = new Set(alertJournal.filter((j) => j.action === 'ALERT_ACK').map((j) => String(j.details.alert_id || '')))
+  const alertCenter = internalAlerts({
+    day: today(), horizonDays: settings.alert_horizon_days, optionAlertDays: settings.option_alert_days,
+    vefaAlerts: alerts, collectionAlerts: collectionAlertList, titleAlerts: titleAlertList,
+    fundCalls: fundCallList, options: optionsList, notifications: notificationsList,
+    dealLabel: (id) => { const d = dealLabel.get(id); return d ? '· ' + d.lot_code + ' · ' + d.client : '' },
+    unitLabel: (id) => unitById.get(id)?.lot_code || '',
+  }).map((a) => ({ ...a, acked: ackedAlerts.has(a.id) }))
   return {
     user: {
       ...user,
@@ -551,65 +627,9 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
           .orderBy(desc(devices.approved_at))
       : [],
     settings,
-    options: can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
-      ? await tx
-          .select({
-            id: reservationOptions.id,
-            unit_id: reservationOptions.unit_id,
-            client_id: reservationOptions.client_id,
-            client_name: clients.name,
-            client_phone: clients.phone,
-            status: reservationOptions.status,
-            agreed_price: reservationOptions.agreed_price,
-            deposit_amount: reservationOptions.deposit_amount,
-            starts_at: reservationOptions.starts_at,
-            expires_at: reservationOptions.expires_at,
-            decided_at: reservationOptions.decided_at,
-            cancel_reason: reservationOptions.cancel_reason,
-            deal_id: reservationOptions.deal_id,
-            created_at: reservationOptions.created_at,
-          })
-          .from(reservationOptions)
-          .innerJoin(
-            clients,
-            and(eq(clients.tenant_id, t), eq(clients.id, reservationOptions.client_id)),
-          )
-          .where(eq(reservationOptions.tenant_id, t))
-          .orderBy(desc(reservationOptions.created_at))
-          .limit(500)
-      : [],
-    waitlist: can(role, 'DAF', 'JURIDIQUE', 'COMMERCIAL')
-      ? await tx
-          .select({
-            id: waitlistEntries.id,
-            unit_id: waitlistEntries.unit_id,
-            client_id: waitlistEntries.client_id,
-            client_name: clients.name,
-            client_phone: clients.phone,
-            status: waitlistEntries.status,
-            agreed_price: waitlistEntries.agreed_price,
-            note: waitlistEntries.note,
-            offered_at: waitlistEntries.offered_at,
-            offer_expires_at: waitlistEntries.offer_expires_at,
-            decided_at: waitlistEntries.decided_at,
-            cancel_reason: waitlistEntries.cancel_reason,
-            option_id: waitlistEntries.option_id,
-            created_at: waitlistEntries.created_at,
-          })
-          .from(waitlistEntries)
-          .innerJoin(clients, and(eq(clients.tenant_id, t), eq(clients.id, waitlistEntries.client_id)))
-          .where(eq(waitlistEntries.tenant_id, t))
-          .orderBy(asc(waitlistEntries.created_at), asc(waitlistEntries.id))
-          .limit(500)
-      : [],
-    notifications: can(role, 'DAF', 'JURIDIQUE')
-      ? await tx
-          .select()
-          .from(preparedNotifications)
-          .where(eq(preparedNotifications.tenant_id, t))
-          .orderBy(desc(preparedNotifications.prepared_at))
-          .limit(200)
-      : [],
+    options: optionsList,
+    waitlist: waitlistList,
+    notifications: notificationsList,
     vefaProfiles: profileList,
     vefaProfileLines: profileLines,
     compliance: complianceList,
@@ -633,6 +653,8 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     portalRequests: portalRequestList,
     consents: consentList,
     privacyJournal,
+    alertCenter,
+    alertJournal,
     pagination: snapshotPagination({
       units: unitList.length,
       deals: dealList.length,

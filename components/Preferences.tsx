@@ -1,6 +1,9 @@
 'use client'
 import { Pencil, Plus, Server, MonitorCheck } from 'lucide-react'
-import { useApp } from './context'
+import { useApp, downloadBlob } from './context'
+import { ALERT_CENTER_NOTICE, alertCategoryLabel } from '../lib/alerts'
+import { ACCOUNTING_NOTICE } from '../lib/accounting'
+import { ORPHAN_NOTICE } from '../lib/orphans'
 import { can, dateFR, label, money } from '../lib/shared'
 import { VEFA_NOTICE } from '../lib/vefa'
 import { COLLECTION_NOTICE, chequeStatusLabel } from '../lib/cheques'
@@ -25,9 +28,11 @@ const names = {
   privacy: 'Loi 09-08',
   integrations: 'Connexions',
   autonomy: 'Autonomie & modèles',
+  alerts: "Centre d'alertes",
+  accounting: 'Exports comptables',
 }
 export default function Preferences() {
-  const { filter, setFilter, data, open, preview } = useApp()
+  const { filter, setFilter, data, open, preview, save, send, notify, go, rows } = useApp()
   const tab = (filter in names ? filter : 'project') as keyof typeof names
   const lists = {
     project: data.projects.map((p) => ({
@@ -109,6 +114,8 @@ export default function Preferences() {
             tab !== 'portal' &&
             tab !== 'privacy' &&
             tab !== 'notifications' &&
+            tab !== 'accounting' &&
+            tab !== 'alerts' &&
             !preview && (
               <button className="btn primary" onClick={() => open(tab)}>
                 <Plus />
@@ -935,6 +942,63 @@ export default function Preferences() {
               </details>
             ))}
           </>
+        ) : tab === 'alerts' ? (
+          <>
+            <p>{ALERT_CENTER_NOTICE}</p>
+            <p className="notice">{data.alertCenter.filter((a) => !a.acked).length} alerte(s) non acquittée(s) · {data.alertCenter.length} au total. Actions directes ci-dessous, acquittement journalisé.</p>
+            {data.alertCenter.map((a) => (
+              <div className="listline" key={a.id}>
+                <div>
+                  <strong>{a.message}</strong>
+                  <small>{alertCategoryLabel[a.category]}{a.due_at ? ' · échéance ' + dateFR(a.due_at) : ''}{a.acked ? ' · acquittée' : ''}</small>
+                </div>
+                <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>{a.severity === 'danger' ? 'Urgent' : 'À vérifier'}</span>
+                {!preview && (
+                  <>
+                    <button className="btn" onClick={() => {
+                      if (a.action.kind === 'settings') go('settings', a.action.target)
+                      else { const row = a.action.kind === 'deal' ? rows.deals.find((r) => r.id === a.action.target) : rows.units.find((r) => r.u.id === a.action.target); if (row) open('detail', row) }
+                    }}>{a.action.label}</button>
+                    {!a.acked && <button className="btn" onClick={() => save({ action: 'alertAck', alert_id: a.id }, 'Alerte acquittée et journalisée')}>Acquitter</button>}
+                  </>
+                )}
+              </div>
+            ))}
+            {!data.alertCenter.length && <p className="empty">Aucune alerte interne en cours.</p>}
+            <section>
+              <h3>Journal du centre d’alertes</h3>
+              {data.alertJournal.map((j) => (
+                <div className="listline" key={j.id}><div><strong>{j.action === 'ALERT_ACK' ? 'Acquittement' : j.action === 'ORPHAN_CLEANUP' ? 'Nettoyage orphelins' : 'Export comptable'}</strong>
+                <small>{j.actor || '—'} · {dateFR(j.created_at)} · {String(j.details.alert_id || j.details.reason || ((j.details.from || '') + ' → ' + (j.details.to || '')))}</small></div></div>
+              ))}
+              {!data.alertJournal.length && <p className="empty">Aucune entrée de journal pour le moment.</p>}
+            </section>
+          </>
+        ) : tab === 'accounting' ? (
+          <>
+            <p>{ACCOUNTING_NOTICE}</p>
+            <p className="notice">Journaux par période : ventes, encaissements, TVA sur encaissements, séquestres (entrées et déblocages). Libellé société : « {data.settings.accounting_export_label} » (Paramètres → Règles de vente). Export journalisé, rôles DAF/COMPTABLE/ADMIN.</p>
+            {!preview && can(data.user.role, 'DAF', 'COMPTABLE') ? (
+              <form onSubmit={async (e) => {
+                e.preventDefault()
+                const f = new FormData(e.currentTarget)
+                const format = String(f.get('format'))
+                try {
+                  const blob = await (await send('export', { kind: 'accounting', from: f.get('from'), to: f.get('to'), format, journals: f.getAll('journals') })).blob()
+                  downloadBlob(blob, 'ORO-STOCKS-comptabilite.' + format)
+                  notify('Export comptable généré et journalisé')
+                } catch (err) { notify((err as Error).message, true) }
+              }}>
+                <label className="control"><span>Début de période</span><input type="date" name="from" required defaultValue={data.day.slice(0, 8) + '01'} /></label>
+                <label className="control"><span>Fin de période</span><input type="date" name="to" required defaultValue={data.day} /></label>
+                <label className="control"><span>Format</span><select name="format" defaultValue="xlsx"><option value="xlsx">XLSX (une feuille par journal + notice)</option><option value="csv">CSV</option></select></label>
+                {['VENTES','ENCAISSEMENTS','TVA','SEQUESTRES'].map((j) => (
+                  <label className="control" key={j}><span>{j}</span><input type="checkbox" name="journals" value={j} defaultChecked /></label>
+                ))}
+                <button className="btn primary" type="submit">Exporter la période</button>
+              </form>
+            ) : <p className="empty">{preview ? 'Aperçu lecture seule : export désactivé.' : 'Réservé aux rôles DAF, COMPTABLE et ADMIN.'}</p>}
+          </>
         ) : tab === 'integrations' && preview ? (
           <>
             <p>
@@ -1005,10 +1069,23 @@ export default function Preferences() {
                 </span>
               </div>
             ))}
+            {data.user.role === 'ADMIN' && (
+              <section>
+                <h3>Nettoyage des orphelins encadré</h3>
+                <p>{ORPHAN_NOTICE}</p>
+                <p className="notice">1. Lancez le rapport en lecture seule : <code>npm run orphans:report</code>. 2. Collez ci-dessous les identifiants <code>immo/…</code> du rapport, un par ligne. La suppression revérifie les références en base, exige motif + confirmation, et est journalisée. Jamais automatique. {data.settings.orphan_cleanup_enabled ? '' : 'Actuellement désactivé dans les paramètres de la société.'}</p>
+                <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save({ action: 'orphanCleanup', public_ids: String(f.get('public_ids')).split(/\s+/).filter(Boolean), reason: f.get('reason'), confirmation: f.get('confirmation') }, 'Nettoyage encadré effectué et journalisé') }}>
+                  <label className="control"><span>Identifiants orphelins (un par ligne)</span><textarea name="public_ids" required rows={4} /></label>
+                  <label className="control"><span>Motif</span><input name="reason" required minLength={8} /></label>
+                  <label className="control"><span>Confirmation (tapez SUPPRIMER)</span><input name="confirmation" required /></label>
+                  <button className="btn" type="submit" disabled={!data.settings.orphan_cleanup_enabled}>Supprimer ces orphelins</button>
+                </form>
+              </section>
+            )}
           </>
         ) : (
           <>
-            {lists[tab].map((r) => (
+            {(lists[tab as keyof typeof lists] || []).map((r) => (
               <div className="listline" key={r.id}>
                 <div>
                   <strong>{r.name}</strong>
@@ -1033,7 +1110,7 @@ export default function Preferences() {
                 )}
               </div>
             ))}
-            {!lists[tab].length && <p className="empty">Aucun élément enregistré.</p>}
+            {!(lists[tab as keyof typeof lists] || []).length && <p className="empty">Aucun élément enregistré.</p>}
             {tab === 'field' && (
               <small className="notice">
                 L’archivage masque la colonne et conserve les valeurs historiques. Les colonnes métier

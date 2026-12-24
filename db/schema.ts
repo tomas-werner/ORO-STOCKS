@@ -190,6 +190,10 @@ export const businessSettings = pgTable('business_settings', {
   resiliation_undo_days: integer().notNull().default(30),
   escrow_release_after_cancel: boolean().notNull().default(true),
   escrow_release_reason_required: boolean().notNull().default(true),
+  alert_horizon_days: integer().notNull().default(14),
+  option_alert_days: integer().notNull().default(3),
+  accounting_export_label: t().default('Journal comptable ORO-STOCKS'),
+  orphan_cleanup_enabled: boolean().notNull().default(true),
   updated_at: creation(),
   updated_by: uuid(),
 })

@@ -16,7 +16,7 @@ domaine ; en cas de divergence, ce fichier et le code font foi.
 
 ## Feuille de route vers la production
 
-Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du propriétaire (étiquette `v1.0.10` sur l'ancien `main`).
+Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du propriétaire (étiquette `v1.0.10` sur l'ancien `main`). Lot 8 en 1.9.0 sur branche `oro-stocks-lot8`.
 
 - [x] Lot 1 fiabilité : corrections encadrées prix/surface lot, prix/acquéreur
       dossier, montant paiement, avec rôle, motif et trace d'audit avant/après ;
@@ -49,6 +49,20 @@ Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du
       expliquées en langage simple, modèles de démarrage documents
       FR/AR/bilingues, profils VEFA exemples paramétrables et vues par
       défaut par rôle (Paramètres → Autonomie & modèles).
+
+- [x] Lot 8 (1.9.0) : centre d'alertes interne unifié (échéances appels
+      de fonds, chèques impayés, options expirantes, relances notaire
+      préparées, TF en retard, VEFA/recouvrement), actions directes,
+      acquittement journalisé, aucun envoi externe ; exports comptables
+      par période CSV/XLSX (ventes, encaissements, TVA, séquestres) avec
+      mention « ne remplace pas un expert-comptable » ; nettoyage des
+      orphelins encadré depuis le rapport (admin, motif, confirmation
+      SUPPRIMER, re-vérification des références, audit, jamais
+      automatique). Paramètres société : `alert_horizon_days`,
+      `option_alert_days`, `accounting_export_label`,
+      `orphan_cleanup_enabled` (migration 012). Preview statique
+      étiquetée par version quand PostgreSQL embarqué est refusé
+      (`npm run build:preview-static`).
 
 ## Règles de correction (lot 1)
 
@@ -321,3 +335,29 @@ Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du
 - Migration 011 : sauvegarde vérifiée obligatoire avant `db:migrate`
   (voir SAUVEGARDE.md), aucune base de production n'est touchée par la
   livraison du code.
+
+
+## Lot 8 — alertes internes, comptabilité, orphelins (1.9.0)
+
+- Centre d'alertes (Cockpit + Paramètres → Centre d'alertes) : unification
+  des alertes VEFA, encaissement et foncières avec les échéances d'appels
+  de fonds (horizon `alert_horizon_days`, 14 j par défaut), les options
+  expirantes (`option_alert_days`, 3 j), les relances notaire préparées et
+  les TF en retard. Tri urgent d'abord, action directe vers le dossier, le
+  lot ou l'onglet concerné, acquittement tracé au journal
+  (`ALERT_ACK`). Aucun envoi externe : ni e-mail, ni SMS, ni messagerie.
+- Exports comptables (Paramètres → Exports comptables, DAF/COMPTABLE/ADMIN) :
+  période bornée à 3 ans, journaux ventes / encaissements / TVA /
+  séquestres (entrées et déblocages), CSV ou XLSX multi-feuilles avec
+  feuille Notice et totaux, libellé société `accounting_export_label`,
+  export journalisé (`EXPORT_ACCOUNTING`). Préparation pour
+  l'expert-comptable : ne remplace ni un expert-comptable, ni un logiciel
+  comptable, ni un conseil fiscal.
+- Orphelins (Paramètres → Connexions, ADMIN) : rapport lecture seule
+  `npm run orphans:report`, puis nettoyage seulement sur demande explicite
+  avec motif, confirmation « SUPPRIMER », re-vérification des références
+  en base, préfixe `immo/` uniquement, 100 fichiers maximum, audit
+  `ORPHAN_CLEANUP`, désactivable par société
+  (`orphan_cleanup_enabled`). Jamais automatique, jamais planifié.
+- Migration 012 : sauvegarde vérifiée obligatoire avant `db:migrate`,
+  aucune base de production n'est touchée par la livraison du code.

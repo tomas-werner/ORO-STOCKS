@@ -1,6 +1,6 @@
 {
   "name": "oro-stocks",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -30,7 +30,8 @@
     "check:access": "node --import tsx scripts/check-access.ts",
     "check:preview": "npm run build:preview && node scripts/check-preview.mjs",
     "verify": "npm run typecheck && npm test && npm run build && npm run check:access && npm run check:preview",
-    "orphans:report": "node --import tsx scripts/orphans.ts"
+    "orphans:report": "node --import tsx scripts/orphans.ts",
+    "build:preview-static": "node --import tsx scripts/preview-static.ts"
   },
   "dependencies": {
     "@tanstack/react-table": "8.21.3",

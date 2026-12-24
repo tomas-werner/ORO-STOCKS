@@ -3,7 +3,10 @@ import JSZip from 'jszip'
 import Papa from 'papaparse'
 import yauzl from 'yauzl'
 import { z } from 'zod'
-import { units, logs } from '../../db/schema'
+import { units, logs, deals, payments, projects, clients, tenants } from '../../db/schema'
+import { and, eq } from 'drizzle-orm'
+import { ACCOUNTING_NOTICE, accountingHeader, accountingJournals, accountingLine, validPeriod, JOURNAL_KINDS } from '../accounting'
+import { getSettings } from './reservations'
 import { allow, check, Fault, norm, can, label } from '../shared'
 import { chequeStatusLabel } from '../cheques'
 import { documentKindLabel, documentLanguageLabel } from '../bilingual'
@@ -435,4 +438,70 @@ export async function exportGrid(tx: Tx, user: Actor, input: unknown) {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     },
   })
+}
+
+// Lot 8 — exports comptables par période (ventes, encaissements, TVA,
+// séquestres), CSV ou XLSX multi-feuilles. Préparation pour
+// l'expert-comptable, jamais un substitut (voir ACCOUNTING_NOTICE).
+export async function exportAccounting(tx: Tx, user: Actor, input: unknown) {
+  const x = z.object({
+    kind: z.literal('accounting'),
+    from: z.string(), to: z.string(),
+    format: z.enum(['csv', 'xlsx']),
+    journals: z.array(z.enum(JOURNAL_KINDS)).min(1).max(4),
+  }).parse(input)
+  allow(user.role, 'DAF', 'COMPTABLE')
+  const periodError = validPeriod(x.from, x.to)
+  check(!periodError, periodError || 'Période invalide')
+  const t = user.tenant_id
+  const [company] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, t))
+  const settings = await getSettings(tx, t)
+  const dealRows = await tx.select({
+    id: deals.id, created_at: deals.created_at, agreed_price: deals.agreed_price, status: deals.status,
+    project: projects.name, lot: units.lot_code, client: clients.name,
+  }).from(deals)
+    .innerJoin(units, and(eq(units.id, deals.unit_id), eq(units.tenant_id, t)))
+    .innerJoin(projects, and(eq(projects.id, units.project_id), eq(projects.tenant_id, t)))
+    .innerJoin(clients, and(eq(clients.id, deals.client_id), eq(clients.tenant_id, t)))
+    .where(eq(deals.tenant_id, t)).limit(20000)
+  const paymentRows = await tx.select({
+    id: payments.id, deal_id: payments.deal_id, paid_at: payments.paid_at, amount: payments.amount,
+    vat_amount: payments.vat_amount, vat_rate: payments.vat_rate, method: payments.method,
+    reference: payments.reference, is_escrow: payments.is_escrow, is_released: payments.is_released,
+    released_at: payments.released_at, project: projects.name, lot: units.lot_code, client: clients.name,
+  }).from(payments)
+    .innerJoin(deals, and(eq(deals.id, payments.deal_id), eq(deals.tenant_id, t)))
+    .innerJoin(units, and(eq(units.id, deals.unit_id), eq(units.tenant_id, t)))
+    .innerJoin(projects, and(eq(projects.id, units.project_id), eq(projects.tenant_id, t)))
+    .innerJoin(clients, and(eq(clients.id, deals.client_id), eq(clients.tenant_id, t)))
+    .where(eq(payments.tenant_id, t)).limit(50000)
+  const { rows, totals } = accountingJournals({
+    from: x.from, to: x.to, kinds: [...new Set(x.journals)],
+    deals: dealRows.map((d) => ({ ...d, created_at: String(d.created_at) })),
+    payments: paymentRows,
+  })
+  const title = settings.accounting_export_label + ' — ' + (company?.name || '') + ' — ' + x.from + ' au ' + x.to
+  await tx.insert(logs).values({
+    tenant_id: t, actor_id: user.id, entity: 'accounting', action: 'EXPORT_ACCOUNTING',
+    details: { from: x.from, to: x.to, format: x.format, journals: x.journals, rows: rows.length },
+  })
+  const headers = { ...noStore, 'Content-Disposition': 'attachment; filename="ORO-STOCKS-comptabilite-' + x.from + '_' + x.to + '.' + x.format + '"' }
+  if (x.format === 'csv')
+    return new Response(csv([[title], [ACCOUNTING_NOTICE], accountingHeader, ...rows.map(accountingLine)]),
+      { headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' } })
+  const book = new ExcelJS.Workbook()
+  const notice = book.addWorksheet('Notice')
+  notice.addRows([[title], [ACCOUNTING_NOTICE], [], ['Journal', 'Lignes', 'TTC (DH)', 'TVA (DH)', 'Séquestre (DH)'],
+    ...Object.entries(totals).map(([k, v]) => [k, v.count, v.ttc_cents / 100, v.vat_cents / 100, v.escrow_cents / 100])])
+  notice.getColumn(1).width = 60
+  for (const kind of [...new Set(x.journals)]) {
+    const lines = rows.filter((r) => r.journal === kind)
+    const sh = book.addWorksheet(kind, { views: [{ state: 'frozen', ySplit: 1 }] })
+    sh.addRows([accountingHeader, ...lines.map(accountingLine)])
+    sh.columns.forEach((c, i) => { c.width = Math.min(42, Math.max(13, accountingHeader[i].length + 6)) })
+    sh.getRow(1).eachCell((c) => { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF104C32' } } })
+    for (const col of [8, 9, 10, 11]) sh.getColumn(col).numFmt = '#,##0.00'
+  }
+  const buffer = await book.xlsx.writeBuffer()
+  return new Response(buffer as ArrayBuffer, { headers: { ...headers, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } })
 }
