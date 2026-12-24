@@ -250,6 +250,28 @@ export default function Home() {
         </section>
       </div>
       {can(role, 'DAF') && <Financial short />}
+      {data.alertCenter.length > 0 && (
+        <section className="panel attention">
+          <div className="panelTop">
+            <h2>
+              Centre d’alertes interne <span className="counter">{data.alertCenter.filter((a) => !a.acked).length}</span>
+            </h2>
+            <button className="link" onClick={() => go('settings', 'alerts')}>
+              Toutes les alertes & journal
+            </button>
+          </div>
+          <p className="notice">Appels de fonds, chèques impayés, options expirantes, relances notaire, TF en retard — aucun envoi externe.</p>
+          <div className="priority">
+            {data.alertCenter.filter((a) => !a.acked).slice(0, 5).map((a) => (
+              <button key={a.id} onClick={() => go('settings', 'alerts')}>
+                <div className="flex-1 min-w-0"><strong>{a.message}</strong></div>
+                <span className={'badge ' + (a.severity === 'danger' ? 'late' : 'waiting')}>{a.severity === 'danger' ? 'Urgent' : 'À vérifier'}</span>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {data.vefaAlerts.length > 0 && (
         <section className="panel attention">
           <div className="panelTop">

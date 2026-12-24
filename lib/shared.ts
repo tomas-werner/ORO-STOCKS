@@ -196,6 +196,12 @@ export const defaultSettings = {
   resiliation_undo_days: 30,
   escrow_release_after_cancel: true,
   escrow_release_reason_required: true,
+  // Lot 8 (1.9.0) : centre d'alertes interne, exports comptables,
+  // nettoyage d'orphelins encadré. Paramètres société, aucun envoi externe.
+  alert_horizon_days: 14,
+  option_alert_days: 3,
+  accounting_export_label: 'Journal comptable ORO-STOCKS',
+  orphan_cleanup_enabled: true,
   option_days: 7,
   option_max_days: 30,
   waitlist_offer_days: 3,
