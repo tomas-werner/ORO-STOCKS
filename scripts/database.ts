@@ -73,7 +73,10 @@ export async function migrate() {
     await c.query(`grant usage on schema public to ${app};
  grant select on tenants to ${app};
  grant select,insert,update on access_devices,users,projects,units,clients,notaries,deals,notary_acts,payments,encumbrances,custom_field_definitions,saved_views,business_settings,reservation_options,waitlist_entries,prepared_notifications,vefa_profiles,vefa_profile_lines,project_compliance,construction_milestones,deal_installments,fund_calls,prenotations,bank_remittances,cheques,unit_titles,title_events,document_templates,generated_documents,portal_access,portal_requests,privacy_consents to ${app};
- grant select,insert on audit_logs to ${app};`)
+ grant select,insert on audit_logs to ${app};
+ grant select,insert,update on idempotency_keys to ${app};
+ grant select on stock_anomalies to ${app};
+ grant select,insert,update on delivery_checklists,delivery_checklist_items,sav_cases to ${app};`)
     await c.query('commit')
   })
 }

@@ -11,6 +11,14 @@ import { TITLE_NOTICE, quotePartText, titleStatusLabel } from '../lib/titles'
 import { DOCUMENT_NOTICE, documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
 import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
 import { AUTONOMY_NOTICE, STARTER_DOCUMENTS, STARTER_VEFA_PROFILES, STARTER_VIEWS } from '../lib/autonomy'
+import {
+  DELIVERY_NOTICE,
+  checklistItemStatusLabel,
+  checklistStatusLabel,
+  defaultSteps,
+  deliveryKindLabel,
+  savStatusLabel,
+} from '../lib/delivery'
 import { eventText } from './Home'
 const names = {
   project: 'Projets',
@@ -24,6 +32,7 @@ const names = {
   cheques: 'Chèques & recouvrement',
   titles: 'Suivi TF & mainlevées',
   documents: 'Documents FR/AR',
+  delivery: 'Livraison & SAV',
   portal: 'Portail & SAV',
   privacy: 'Loi 09-08',
   integrations: 'Connexions',
@@ -750,6 +759,44 @@ export default function Preferences() {
                 </div>
               ))}
               {!data.generatedDocuments.length && <p className="empty">Aucun document généré.</p>}
+            </section>
+          </>
+        ) : tab === 'delivery' ? (
+          <>
+            <p>{DELIVERY_NOTICE}</p>
+            <p>
+              Une checklist dossier et une checklist livraison actives au plus par dossier, points
+              ajustables un par un (libellé, caractère obligatoire, échéance, réserve décrite), PV
+              de livraison tracé par référence, date et empreinte SHA-256, et cas SAV internes
+              rattachés au dossier, à une réserve ou à une demande portail. Délai SAV par défaut,
+              exigence de PV et modèles d’étapes sont des paramètres de votre société ; les
+              modèles ci-dessous sont les modèles de départ, remplaçables par les vôtres.
+            </p>
+            {(['DOSSIER', 'LIVRAISON'] as const).map((kind) => (
+              <section key={kind}>
+                <h3>{deliveryKindLabel[kind]} — modèle de départ</h3>
+                {defaultSteps(kind).map((step) => (
+                  <div className="listline" key={step.key}>
+                    <strong>{step.label}</strong>
+                    <span className="badge">{step.required ? 'Obligatoire' : 'Optionnel'}</span>
+                  </div>
+                ))}
+              </section>
+            ))}
+            <section>
+              <h3>Statuts</h3>
+              <div className="listline">
+                <strong>Checklist</strong>
+                <span>{Object.values(checklistStatusLabel).join(' · ')}</span>
+              </div>
+              <div className="listline">
+                <strong>Point</strong>
+                <span>{Object.values(checklistItemStatusLabel).join(' · ')}</span>
+              </div>
+              <div className="listline">
+                <strong>Cas SAV</strong>
+                <span>{Object.values(savStatusLabel).join(' · ')}</span>
+              </div>
             </section>
           </>
         ) : tab === 'portal' ? (

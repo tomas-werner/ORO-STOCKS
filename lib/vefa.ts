@@ -254,3 +254,140 @@ export function vefaAlerts(input: AlertInput): VefaAlert[] {
     a.severity === b.severity ? a.message.localeCompare(b.message) : a.severity === 'danger' ? -1 : 1,
   )
 }
+
+// ---------------------------------------------------------------------------
+// Lot A P1 (1.10.0) — statuts fins dérivés, cadence de relances, empreinte.
+// Dérivés des données existantes (statut stocké, échéance, couverture FIFO
+// paiements + chèques vivants), jamais stockés : aucune divergence possible
+// avec la source. Aucun seuil en dur : la cadence vient de business_settings.
+// ---------------------------------------------------------------------------
+
+export type DerivedStatus =
+  'A_VENIR' | 'EXIGIBLE' | 'PARTIELLEMENT_REGLEE' | 'REGLEE' | 'EN_RETARD' | 'ANNULEE'
+
+export const derivedStatusLabels: Record<DerivedStatus, string> = {
+  A_VENIR: 'À venir',
+  EXIGIBLE: 'Exigible',
+  PARTIELLEMENT_REGLEE: 'Partiellement réglée',
+  REGLEE: 'Réglée',
+  EN_RETARD: 'En retard',
+  ANNULEE: 'Annulée',
+}
+
+export type DerivedState = {
+  status: DerivedStatus
+  label: string
+  // Couverture partielle (paiements + chèques vivants) strictement entre 0
+  // et le montant : conservée même quand EN_RETARD prime pour l'action.
+  partial: boolean
+  overdue_days: number
+  remaining_cents: number
+}
+
+type CoverInput = {
+  // Statut stocké : PLANNED/CALLED/CANCELLED (échéance) ou
+  // ISSUED/CANCELLED (appel).
+  status: string
+  due_at: string | null
+  amount_cents: number
+  // Reste non couvert après imputation FIFO ; à défaut, déduit de
+  // paid_cents + cheque_cents.
+  remaining_cents?: number
+  paid_cents?: number
+  cheque_cents?: number
+}
+
+function derive(input: CoverInput, day: string, called: boolean): DerivedState {
+  const covered =
+    input.remaining_cents !== undefined
+      ? input.amount_cents - input.remaining_cents
+      : (input.paid_cents ?? 0) + (input.cheque_cents ?? 0)
+  const remaining = Math.max(0, input.amount_cents - Math.max(0, covered))
+  const partial = covered > 0 && remaining > 0
+  const overdue =
+    called && input.due_at !== null && input.due_at < day && remaining > 0
+      ? daysBetween(input.due_at, day)
+      : 0
+  const status: DerivedStatus =
+    input.status === 'CANCELLED'
+      ? 'ANNULEE'
+      : remaining === 0
+        ? 'REGLEE'
+        : overdue > 0
+          ? 'EN_RETARD'
+          : partial
+            ? 'PARTIELLEMENT_REGLEE'
+            : called
+              ? 'EXIGIBLE'
+              : 'A_VENIR'
+  return {
+    status,
+    label: derivedStatusLabels[status],
+    partial,
+    overdue_days: overdue,
+    remaining_cents: remaining,
+  }
+}
+
+// Échéance : PLANNED non couverte = à venir, CALLED non échue = exigible,
+// couverte en partie = partiellement réglée, couverte = réglée même sans
+// appel, CALLED échue avec reste = en retard.
+export const installmentDerivedStatus = (input: CoverInput, day: string): DerivedState =>
+  derive(input, day, input.status === 'CALLED')
+
+// Appel de fonds : ISSUED non échu = exigible. La couverture est celle de
+// l'échéance appelée après imputation FIFO (remaining_cents), pas un
+// paiement rattaché directement à l'appel, qui n'existe pas dans le modèle.
+export const fundCallDerivedStatus = (input: CoverInput, day: string): DerivedState =>
+  derive(input, day, input.status === 'ISSUED')
+
+// Cadence de relances : décalages en jours après l'échéance, ex. [0,7,15,30].
+// Entrée société (business_settings.reminder_cadence_days) validée ici :
+// entiers 0..365, triés, dédoublonnés, 8 niveaux maximum.
+export function parseReminderCadence(value: string | number[] | null | undefined): number[] {
+  const raw =
+    value === null || value === undefined || value === ''
+      ? []
+      : Array.isArray(value)
+        ? value
+        : value.split(',').map((part) => Number(part.trim()))
+  if (!raw.length || raw.length > 8 || raw.some((n) => !Number.isInteger(n) || n < 0 || n > 365))
+    throw new Error('Cadence de relances invalide : 1 à 8 décalages entiers entre 0 et 365 jours')
+  return [...new Set(raw)].sort((a, b) => a - b)
+}
+
+export type ReminderState = {
+  // Niveau atteint (0 = aucune relance due), date de la prochaine relance.
+  level: number
+  due: boolean
+  next_at: string | null
+  overdue_days: number
+}
+
+const plusDaysISO = (day: string, days: number) =>
+  new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10)
+
+// Où en est la relance d'une échéance/appel à la date du jour, selon la
+// cadence société. Purement dérivé : aucun envoi, aucun journal ici.
+export function reminderState(due_at: string, cadence: string | number[], day: string): ReminderState {
+  const offsets = parseReminderCadence(cadence)
+  const elapsed = daysBetween(due_at, day)
+  const level = offsets.filter((offset) => elapsed >= offset).length
+  return {
+    level,
+    due: level > 0,
+    next_at: level < offsets.length ? plusDaysISO(due_at, offsets[level]) : null,
+    overdue_days: Math.max(0, elapsed),
+  }
+}
+
+// Sérialisation stable (clés triées récursivement) pour l'empreinte
+// d'idempotence : même contenu = même chaîne, quel que soit l'ordre des clés.
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']'
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return '{' + entries.map(([k, v]) => JSON.stringify(k) + ':' + stableStringify(v)).join(',') + '}'
+}

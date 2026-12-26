@@ -23,7 +23,15 @@ export function Pair({ title, value }: { title: string; value?: string | number 
   return (
     <div className="pair">
       <span>{title}</span>
-      <b>{value || '—'}</b>
+      <b>
+        {value === null || value === undefined || value === '' ? (
+          <span className="nd" title="Non disponible / non renseigné">
+            nd
+          </span>
+        ) : (
+          value
+        )}
+      </b>
     </div>
   )
 }

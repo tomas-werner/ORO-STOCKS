@@ -21,6 +21,9 @@ import {
   Check,
   Info,
   Layers3,
+  Search,
+  Moon,
+  Sun,
 } from 'lucide-react'
 import type { Data } from '../lib/server/read'
 import { dataRows, type Page, type Grid, type Row } from '../lib/model'
@@ -31,6 +34,7 @@ import Home from './Home'
 import TableView from './TableView'
 import Preferences from './Preferences'
 import Dialogs from './Dialogs'
+import CommandPalette from './CommandPalette'
 import { HelpButton, OnboardingPanel } from './Autonomy'
 const icons = {
   home: LayoutDashboard,
@@ -75,12 +79,33 @@ export default function Workspace({
     [filter, setFilter] = useState('all')
   const [updated, setUpdated] = useState('')
   const [dialog, setDialog] = useState<Dialog | null>(null),
-    [menu, setMenu] = useState(false)
+    [menu, setMenu] = useState(false),
+    [palette, setPalette] = useState(false),
+    [theme, setTheme] = useState<'light' | 'dark'>('light')
   const [columns, setColumns] = useState<Record<string, string[]>>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     seq = useRef(0),
     working = useRef(false)
   const mobile = useMediaQuery('(max-width: 930px)')
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    document.documentElement.dataset.theme = next
+    try {
+      localStorage.setItem('oro-theme', next)
+    } catch {}
+  }
   const rows = useMemo(() => {
     if (!data) return
     const all = dataRows(data)
@@ -444,6 +469,25 @@ export default function Workspace({
                   timeZone: 'UTC',
                 }).format(new Date(data.day))}
               </span>
+              <button
+                className="searchBtn"
+                aria-label="Recherche globale (Ctrl+K)"
+                aria-keyshortcuts="Control+K Meta+K"
+                onClick={() => setPalette(true)}
+              >
+                <Search size={16} />
+                <span>Rechercher</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+              <button
+                className="iconbtn"
+                aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
+                title={theme === 'dark' ? 'Thème clair' : 'Thème sombre'}
+                aria-pressed={theme === 'dark'}
+                onClick={toggleTheme}
+              >
+                {theme === 'dark' ? <Sun /> : <Moon />}
+              </button>
               <HelpButton space={page} />
               {!preview && (
                 <button
@@ -549,6 +593,9 @@ export default function Workspace({
         </div>
       </div>
       {dialog && <Dialogs key={dialog.kind + dialog.id} dialog={dialog} />}
+      {palette && (
+        <CommandPalette pages={nav} onClose={() => setPalette(false)} onProject={setProject} />
+      )}
       {toast && (
         <button
           className={'toast ' + (toast.bad ? 'bad' : '')}

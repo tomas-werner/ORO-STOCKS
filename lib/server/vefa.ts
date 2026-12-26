@@ -1,9 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { createHash } from 'node:crypto'
 import {
+  businessSettings,
   clients,
   dealInstallments,
   deals,
   fundCalls,
+  idempotencyKeys,
   payments,
   prenotations,
   projects,
@@ -12,7 +16,15 @@ import {
   vefaProfiles,
 } from '../../db/schema'
 import { asCents, check, today } from '../shared'
-import { paidPercent, scheduleAmounts } from '../vefa'
+import {
+  fundCallDerivedStatus,
+  installmentDerivedStatus,
+  paidPercent,
+  parseReminderCadence,
+  reminderState,
+  scheduleAmounts,
+  stableStringify,
+} from '../vefa'
 import { allocateCover } from '../cheques'
 import { liveCheques } from './collections'
 import type { Tx } from './db'
@@ -21,6 +33,84 @@ import type { Tx } from './db'
 // (références d'appels uniques, pas de double émission concurrente).
 export async function lockVefa(tx: Tx, tenant_id: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'oro-vefa:' + tenant_id}))`)
+}
+
+// ---------------------------------------------------------------------------
+// Lot A P1 (1.10.0) — idempotence. Clé optionnelle transmise par l'en-tête
+// HTTP Idempotency-Key (voir app/api/actions/route.ts) ou en paramètre direct
+// par les appelants serveur/tests. Même clé + même contenu = résultat rejoué,
+// 0 doublon ; même clé + contenu différent = 409. La clé, l'effet et le
+// résultat vivent dans la même transaction : un échec annule tout, la relance
+// repart proprement. Sans clé, comportement historique inchangé.
+// ---------------------------------------------------------------------------
+const idempotencyKeyContext = new AsyncLocalStorage<string | undefined>()
+
+export function withIdempotencyKeyContext<T>(key: string | undefined, run: () => T): T {
+  return idempotencyKeyContext.run(key, run)
+}
+
+export type Idempotent<T> = T & { idempotent_replay?: boolean }
+
+export async function withIdempotency<T extends Record<string, unknown>>(
+  tx: Tx,
+  actor: { id: string; tenant_id: string },
+  operation: string,
+  key: string | undefined,
+  payload: Record<string, unknown>,
+  run: () => Promise<T>,
+): Promise<Idempotent<T>> {
+  const effective = key ?? idempotencyKeyContext.getStore()
+  if (!effective) return run()
+  check(
+    effective.length >= 8 && effective.length <= 200,
+    "Clé d'idempotence invalide : 8 à 200 caractères",
+    422,
+  )
+  const payload_hash = createHash('sha256').update(stableStringify(payload)).digest('hex')
+  // Sérialise les relances concurrentes de la même clé dans la société ;
+  // l'unicité (tenant, opération, clé) reste le garde-fou final.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${'oro-idempotency:' + actor.tenant_id + ':' + operation + ':' + effective}))`,
+  )
+  const [existing] = await tx
+    .select()
+    .from(idempotencyKeys)
+    .where(
+      and(
+        eq(idempotencyKeys.tenant_id, actor.tenant_id),
+        eq(idempotencyKeys.operation, operation),
+        eq(idempotencyKeys.idempotency_key, effective),
+      ),
+    )
+  if (existing) {
+    check(
+      existing.payload_hash === payload_hash,
+      "Clé d'idempotence déjà utilisée avec un contenu différent",
+      409,
+    )
+    check(
+      existing.status === 'COMPLETED' && existing.result,
+      "Opération déjà en cours pour cette clé d'idempotence",
+      409,
+    )
+    return { ...(existing.result as T), idempotent_replay: true }
+  }
+  const [row] = await tx
+    .insert(idempotencyKeys)
+    .values({
+      tenant_id: actor.tenant_id,
+      operation,
+      idempotency_key: effective,
+      payload_hash,
+      actor_id: actor.id,
+    })
+    .returning({ id: idempotencyKeys.id })
+  const result = await run()
+  await tx
+    .update(idempotencyKeys)
+    .set({ status: 'COMPLETED', result, updated_at: sql`now()` })
+    .where(eq(idempotencyKeys.id, row.id))
+  return result
 }
 
 export type ResolvedProfile = {
@@ -107,9 +197,21 @@ export async function currentInstallments(tx: Tx, tenant_id: string, deal_id: st
   const current = live.filter((r) => r.generation === generation)
   const paid = await paidCents(tx, tenant_id, deal_id)
   const instruments = await liveCheques(tx, tenant_id, deal_id)
+  const day = today()
   return {
     generation: generation ?? 0,
-    installments: allocateCover(current, paid, instruments),
+    installments: allocateCover(current, paid, instruments).map((inst) => ({
+      ...inst,
+      derived: installmentDerivedStatus(
+        {
+          status: inst.status,
+          due_at: inst.due_at,
+          amount_cents: asCents(inst.amount),
+          remaining_cents: inst.remaining_cents,
+        },
+        day,
+      ),
+    })),
     paid_cents: paid,
   }
 }
@@ -121,7 +223,14 @@ export async function generateSchedule(
   tx: Tx,
   actor: { id: string; tenant_id: string },
   deal_id: string,
+  idempotency_key?: string,
 ) {
+  return withIdempotency(tx, actor, 'vefa.generate_schedule', idempotency_key, { deal_id }, () =>
+    generateScheduleOnce(tx, actor, deal_id),
+  )
+}
+
+async function generateScheduleOnce(tx: Tx, actor: { id: string; tenant_id: string }, deal_id: string) {
   await lockVefa(tx, actor.tenant_id)
   const ctx = await dealContext(tx, actor.tenant_id, deal_id)
   check(ctx, 'Dossier introuvable', 409)
@@ -190,6 +299,20 @@ export async function issueFundCall(
   actor: { id: string; tenant_id: string },
   installment_id: string,
   issued_at = today(),
+  idempotency_key?: string,
+) {
+  // L'empreinte ne porte que l'échéance : une relance le lendemain avec la
+  // même clé rejoue l'appel émis au lieu de buter sur la date d'émission.
+  return withIdempotency(tx, actor, 'vefa.issue_fund_call', idempotency_key, { installment_id }, () =>
+    issueFundCallOnce(tx, actor, installment_id, issued_at),
+  )
+}
+
+async function issueFundCallOnce(
+  tx: Tx,
+  actor: { id: string; tenant_id: string },
+  installment_id: string,
+  issued_at: string,
 ) {
   await lockVefa(tx, actor.tenant_id)
   const [inst] = await tx
@@ -329,4 +452,80 @@ export async function prenotationState(tx: Tx, tenant_id: string, deal_id: strin
     due: pct >= threshold && !['REGISTERED', 'NOT_APPLICABLE'].includes(pre?.status || ''),
     prenotation: pre ?? null,
   }
+}
+
+// Relances dues selon la cadence société (business_settings) : appels émis
+// avec reste non couvert dont un niveau de cadence est atteint. Lecture
+// seule, aucun envoi externe : l'écran/journal de relances consommera ceci.
+// Sans ligne business_settings, cadence de départ '0,7,15,30' (même défaut
+// que la migration 013), relances activées.
+export async function fundCallReminders(tx: Tx, tenant_id: string, day = today()) {
+  const [settings] = await tx
+    .select({
+      reminder_enabled: businessSettings.reminder_enabled,
+      reminder_cadence_days: businessSettings.reminder_cadence_days,
+    })
+    .from(businessSettings)
+    .where(eq(businessSettings.tenant_id, tenant_id))
+  if (settings && !settings.reminder_enabled) return []
+  const cadence = parseReminderCadence(settings?.reminder_cadence_days ?? '0,7,15,30')
+  const calls = await tx
+    .select()
+    .from(fundCalls)
+    .where(and(eq(fundCalls.tenant_id, tenant_id), eq(fundCalls.status, 'ISSUED')))
+    .orderBy(asc(fundCalls.due_at))
+  const byDeal = new Map<string, Awaited<ReturnType<typeof currentInstallments>>>()
+  const due = []
+  for (const call of calls) {
+    if (!byDeal.has(call.deal_id))
+      byDeal.set(call.deal_id, await currentInstallments(tx, tenant_id, call.deal_id))
+    const inst = byDeal.get(call.deal_id)!.installments.find((i) => i.id === call.installment_id)
+    const remaining_cents = inst?.remaining_cents ?? asCents(call.amount)
+    const derived = fundCallDerivedStatus(
+      {
+        status: call.status,
+        due_at: call.due_at,
+        amount_cents: asCents(call.amount),
+        remaining_cents,
+      },
+      day,
+    )
+    const reminder = reminderState(call.due_at, cadence, day)
+    if (remaining_cents > 0 && reminder.due)
+      due.push({
+        fund_call_id: call.id,
+        reference: call.reference,
+        deal_id: call.deal_id,
+        installment_id: call.installment_id,
+        due_at: call.due_at,
+        amount: call.amount,
+        remaining_cents,
+        derived,
+        reminder,
+      })
+  }
+  return due
+}
+
+export type StockAnomaly = {
+  kind: string
+  severity: string
+  unit_id: string | null
+  deal_id: string | null
+  installment_id: string | null
+  fund_call_id: string | null
+  lot_code: string | null
+  details: Record<string, unknown>
+}
+
+// Anomalies stock de la société du contexte (vue stock_anomalies, migration
+// 013 : double engagement, échéancier incohérent, appels sans couverture…).
+// La vue filtre sur ps_tenant() : à appeler dans une transaction scopée.
+export async function stockAnomalies(tx: Tx): Promise<StockAnomaly[]> {
+  const rows = await tx.execute(sql`
+    select kind, severity, unit_id, deal_id, installment_id, fund_call_id,
+           lot_code, details
+    from stock_anomalies
+    order by severity, kind, lot_code`)
+  return rows.rows as StockAnomaly[]
 }

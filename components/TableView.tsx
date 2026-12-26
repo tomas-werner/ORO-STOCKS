@@ -33,7 +33,12 @@ import { norm, label, money, fmt } from '../lib/shared'
 function Cell({ r, c }: { r: Row; c: Column }) {
   const value = display(c, r),
     { pdf, preview, open } = useApp()
-  if (value === '') return <span className="muted">—</span>
+  if (value === '' || value === null || value === undefined || (typeof value === 'string' && !value.trim()))
+    return (
+      <span className="nd" title="Non disponible / non renseigné">
+        nd
+      </span>
+    )
   if (c.format === 'status') return <span className={'badge ' + String(c.get(r))}>{value}</span>
   if (c.format === 'pdf')
     return (
