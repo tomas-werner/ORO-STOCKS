@@ -89,6 +89,7 @@ import {
   updateChecklistItem,
   updateDeliverySettings,
 } from './delivery'
+import { closeFiscalYear, createFiscalYear, reopenFiscalYear } from './fiscal'
 import {
   escrowReleaseDecision,
   restoredState,
@@ -628,6 +629,10 @@ const command = z.discriminatedUnion('action', [
     status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'CANCELLED']),
     cancel_reason: z.string().trim().min(2).max(500).optional(),
   }),
+  z.object({ action: z.literal('fiscalYearCreate'), label: z.string().trim().min(2).max(80),
+    starts_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ends_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+  z.object({ action: z.literal('fiscalYearClose'), id, row_version: z.int().min(1) }),
+  z.object({ action: z.literal('fiscalYearReopen'), id, row_version: z.int().min(1), reason }),
   z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
@@ -2547,6 +2552,9 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
       const { action, ...data } = x
       return { id: (await transitionSavCase(tx, actor, data)).id }
     }
+    case 'fiscalYearCreate': { const { action, ...data } = x; return { id: (await createFiscalYear(tx, actor, data)).id } }
+    case 'fiscalYearClose': { const { action, ...data } = x; const r = await closeFiscalYear(tx, actor, data); return { id: r.id, sha256: r.close_sha256_hash || undefined } }
+    case 'fiscalYearReopen': { const { action, ...data } = x; return { id: (await reopenFiscalYear(tx, actor, data)).id } }
     case 'view': {
       const { action, ...data } = x
       return changed(

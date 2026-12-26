@@ -77,12 +77,24 @@ const texts = {
     remainingLine: 'المتبقي',
     overdue: 'متأخر',
   },
+  EN: {
+    title: 'Buyer portal', loading: 'Loading your file…', accept: 'I accept and open my portal',
+    withdraw: 'Withdraw my consent', withdrawn: 'Consent withdrawn. Your portal is closed; contact your developer to reopen it.',
+    balance: 'Your balance', price: 'Agreed price', paid: 'Paid', escrow: 'Held by the notary',
+    remaining: 'Remaining balance', progress: 'Construction progress', installments: 'Schedule',
+    calls: 'Fund calls', payments: 'Recorded payments', cheques: 'Cheques / bills submitted',
+    acts: 'Notary deeds', landTitle: 'Land title', documents: 'Your documents',
+    requests: 'Your requests (after-sales)', newRequest: 'New request', subject: 'Subject',
+    message: 'Message', send: 'Send request', sent: 'Request sent to your developer.',
+    kind: 'Type', response: 'Developer response', mad: 'MAD', expires: 'Link valid until',
+    noData: 'Nothing yet.', due: 'due', remainingLine: 'remaining', overdue: 'OVERDUE',
+  },
 } as const
 
 export default function Portal({ token }: { token: string }) {
   const [data, setData] = useState<PortalData | null>(null)
   const [error, setError] = useState('')
-  const [lang, setLang] = useState<'FR' | 'AR'>('FR')
+  const [lang, setLang] = useState<'FR' | 'EN' | 'AR'>('FR')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const t = texts[lang]
@@ -129,13 +141,14 @@ export default function Portal({ token }: { token: string }) {
   }
 
   return (
-    <main className="portal" lang={lang === 'AR' ? 'ar' : 'fr'} dir={lang === 'AR' ? 'rtl' : 'ltr'}>
+    <main className="portal" lang={lang.toLowerCase()} dir={lang === 'AR' ? 'rtl' : 'ltr'}>
       <header className="portalHead">
         <Logo />
-        <div className="chips" role="group" aria-label="Langue / اللغة">
+        <div className="chips" role="group" aria-label="Langue / Language / اللغة">
           <button className={lang === 'FR' ? 'on' : ''} onClick={() => setLang('FR')}>
             Français
           </button>
+          <button className={lang === 'EN' ? 'on' : ''} onClick={() => setLang('EN')}>English</button>
           <button className={lang === 'AR' ? 'on' : ''} onClick={() => setLang('AR')}>
             العربية
           </button>

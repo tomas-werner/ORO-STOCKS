@@ -3,6 +3,16 @@
 Format inspiré de Keep a Changelog. Dates : livraison dans `main` quand
 connue, sinon lot. Le détail fonctionnel par lot est dans `docs/README.md`.
 
+## [1.13.0] — Accessibilité, i18n, exercice souple (2026-12-26)
+
+- Socle i18n FR/EN/AR typé : shell traduit, sélecteur de langue, direction RTL, portail acquéreur EN ajouté, formats Intl MAD/date.
+- WCAG : lien d'évitement, aria-current, navigation étiquetée, contrastes focus/avertissement corrigés, cibles 40 px, prefers-reduced-motion, erreur toast en alerte sans disparition automatique. AA complet non certifié sans lecteur d'écran.
+- Performance : Workspace, Dialogs, Preferences et palette en chargement différé ; encaissé par dossier agrégé en SQL.
+- Exercice souple migration 015 : création sans chevauchement, clôture référence totaux + SHA-256, réouverture motivée, export comptable par exercice, aucun blocage d'écriture.
+- Passkeys en cible : tables identifiants/défis, drapeau fermé par défaut, TOTP conservé, activation après recette HTTPS réelle.
+- Montée actions GitHub Node 24 préparée dans docs/GITHUB.md, workflows non touchés faute de permission Workflows.
+- Aucune base de production, aucun secret, aucune vraie donnée.
+
 ## [1.12.0] — Branchements autonomie (2026-12-26)
 
 - Simulation d'import branchée avant contrôle signé : erreurs et doublons ligne par ligne, zéro écriture.

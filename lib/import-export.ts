@@ -484,7 +484,7 @@ export const EXPORT_ENTITIES = [
   'cheques', 'unit_titles', 'title_events', 'document_templates',
   'generated_documents', 'portal_access', 'portal_requests',
   'privacy_consents', 'delivery_checklists', 'delivery_checklist_items',
-  'sav_cases', 'users',
+  'sav_cases', 'fiscal_years', 'users',
 ] as const
 
 // Jamais exportés, même si l'appelant les fournit : secrets, jetons,

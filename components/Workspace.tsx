@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import {
   LayoutDashboard,
   Building2,
@@ -32,10 +33,11 @@ import { Context, Logo, headings, type Dialog, initials, downloadBlob } from './
 import { useMediaQuery } from './use-media-query'
 import Home from './Home'
 import TableView from './TableView'
-import Preferences from './Preferences'
-import Dialogs from './Dialogs'
-import CommandPalette from './CommandPalette'
+const Preferences = dynamic(() => import('./Preferences'))
+const Dialogs = dynamic(() => import('./Dialogs'))
+const CommandPalette = dynamic(() => import('./CommandPalette'))
 import { HelpButton, OnboardingPanel } from './Autonomy'
+import { isLocale, localeDir, tShell, type Locale } from '../lib/i18n'
 const icons = {
   home: LayoutDashboard,
   units: Building2,
@@ -81,7 +83,8 @@ export default function Workspace({
   const [dialog, setDialog] = useState<Dialog | null>(null),
     [menu, setMenu] = useState(false),
     [palette, setPalette] = useState(false),
-    [theme, setTheme] = useState<'light' | 'dark'>('light')
+    [theme, setTheme] = useState<'light' | 'dark'>('light'),
+    [locale, setLocaleState] = useState<Locale>('fr')
   const [columns, setColumns] = useState<Record<string, string[]>>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     seq = useRef(0),
@@ -89,6 +92,8 @@ export default function Workspace({
   const mobile = useMediaQuery('(max-width: 930px)')
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+    const savedLocale = localStorage.getItem('oro-locale')
+    if (isLocale(savedLocale)) setLocaleState(savedLocale)
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
@@ -98,6 +103,11 @@ export default function Workspace({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  useEffect(() => {
+    document.documentElement.lang = locale
+    document.documentElement.dir = localeDir(locale)
+    try { localStorage.setItem('oro-locale', locale) } catch {}
+  }, [locale])
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark'
     setTheme(next)
@@ -116,7 +126,7 @@ export default function Workspace({
   function notify(message: string, bad = false) {
     setToast({ message, bad })
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => setToast(null), 5500)
+    if (!bad) timer.current = setTimeout(() => setToast(null), 5500)
   }
   async function send(path: string, body?: unknown) {
     if (preview) throw Error('Visite en lecture seule')
@@ -344,10 +354,13 @@ export default function Workspace({
         pdf,
         filter,
         setFilter,
+        locale,
+        setLocale: setLocaleState,
         hidden,
         setHidden: (v) => setColumns({ ...columns, [page]: v }),
       }}
     >
+      <a className="skipLink" href="#oro-content">{tShell(locale, 'skip')}</a>
       <div className="shell">
         {menu && mobile && (
           <button className="veil" aria-label="Fermer le menu" onClick={() => setMenu(false)} />
@@ -383,13 +396,13 @@ export default function Workspace({
             )}
           </div>
           <div className="navLabel">Menu principal</div>
-          <nav>
+          <nav aria-label={tShell(locale, 'navigation')}>
             {nav.map((k) => {
               const Icon = icons[k]
               return (
-                <button key={k} className={k === page ? 'active' : ''} onClick={() => go(k)}>
+                <button key={k} className={k === page ? 'active' : ''} aria-current={k === page ? 'page' : undefined} onClick={() => go(k)}>
                   <Icon />
-                  <span>{headings[k]}</span>
+                  <span>{tShell(locale, k)}</span>
                   {k === 'deals' && late > 0 && <b className="counter">{late}</b>}
                 </button>
               )
@@ -435,7 +448,7 @@ export default function Workspace({
                 <small>{label(role)}</small>
               </div>
               {!preview && !demo && (
-                <button className="iconbtn" aria-label="Déconnexion" onClick={logout}>
+                <button className="iconbtn" aria-label={tShell(locale, 'logout')} onClick={logout}>
                   <LogOut />
                 </button>
               )}
@@ -456,7 +469,7 @@ export default function Workspace({
                   <ChevronRight size={14} />
                 </>
               )}
-              {mobile ? <Logo /> : <b>{headings[page]}</b>}
+              {mobile ? <Logo /> : <b>{tShell(locale, page)}</b>}
             </div>
             <div className="actions">
               <span className="topDate">
@@ -471,14 +484,17 @@ export default function Workspace({
               </span>
               <button
                 className="searchBtn"
-                aria-label="Recherche globale (Ctrl+K)"
+                aria-label={tShell(locale, 'search') + ' (Ctrl+K)'}
                 aria-keyshortcuts="Control+K Meta+K"
                 onClick={() => setPalette(true)}
               >
                 <Search size={16} />
-                <span>Rechercher</span>
+                <span>{tShell(locale, 'search')}</span>
                 <kbd>Ctrl K</kbd>
               </button>
+              <select aria-label={tShell(locale, 'language')} value={locale} onChange={(e) => setLocaleState(e.target.value as Locale)}>
+                <option value="fr">FR</option><option value="en">EN</option><option value="ar">AR</option>
+              </select>
               <button
                 className="iconbtn"
                 aria-label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
@@ -492,8 +508,8 @@ export default function Workspace({
               {!preview && (
                 <button
                   className="iconbtn"
-                  aria-label="Actualiser"
-                  title="Actualiser"
+                  aria-label={tShell(locale, 'refresh')}
+                  title={tShell(locale, 'refresh')}
                   onClick={() => refresh()}
                 >
                   <RefreshCw />
@@ -512,7 +528,7 @@ export default function Workspace({
               {mobile && <span className="avatar">{initials(data.user.name)}</span>}
             </div>
           </header>
-          <main className="content">
+          <main className="content" id="oro-content" tabIndex={-1}>
             {mobile && (preview || demo || persistent) && (
               <p className="mobileTag">
                 {preview
@@ -524,7 +540,7 @@ export default function Workspace({
             )}
             <div className="pageHead">
               <div>
-                <h1>{page === 'home' ? 'Vue d’ensemble' : headings[page]}</h1>
+                <h1>{tShell(locale, page)}</h1>
                 <p>
                   {
                     {
@@ -599,7 +615,7 @@ export default function Workspace({
       {toast && (
         <button
           className={'toast ' + (toast.bad ? 'bad' : '')}
-          role="status"
+          role={toast.bad ? 'alert' : 'status'}
           onClick={() => setToast(null)}
         >
           {toast.bad ? <Info /> : <Check />}

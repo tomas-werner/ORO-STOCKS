@@ -20,6 +20,8 @@ import {
   savStatusLabel,
 } from '../lib/delivery'
 import { eventText } from './Home'
+import { FISCAL_NOTICE, fiscalStatusLabel } from '../lib/fiscal'
+import { PASSKEY_NOTICE } from '../lib/passkeys'
 const names = {
   project: 'Projets',
   notary: 'Notaires',
@@ -1034,6 +1036,33 @@ export default function Preferences() {
             <p>{ACCOUNTING_NOTICE}</p>
             <p className="notice">Journaux par période : ventes, encaissements, TVA sur encaissements, séquestres (entrées et déblocages). Libellé société : « {data.settings.accounting_export_label} » (Paramètres → Règles de vente). Export journalisé, rôles DAF/COMPTABLE/ADMIN.</p>
             <section>
+              <h3>Exercices (souple)</h3>
+              <p className="notice">{FISCAL_NOTICE}</p>
+              <p className="notice">{PASSKEY_NOTICE}</p>
+              {data.fiscalYears.length === 0 && <p className="empty">Aucun exercice : comportement historique, export par période libre.</p>}
+              {data.fiscalYears.map((y) => (
+                <div className="listline" key={y.id}>
+                  <strong>{y.label} · {dateFR(y.starts_at)} → {dateFR(y.ends_at)}</strong>
+                  <span>{fiscalStatusLabel[y.status as 'OPEN' | 'CLOSED'] || y.status}{y.close_reference ? ' · ' + y.close_reference : ''}{y.close_sha256_hash ? ' · SHA-256 ' + y.close_sha256_hash.slice(0, 12) + '…' : ''}</span>
+                  {!preview && can(data.user.role, 'DAF', 'COMPTABLE') && y.status === 'OPEN' && (
+                    <button className="btn" onClick={() => save({ action: 'fiscalYearClose', id: y.id, row_version: y.row_version }, 'Exercice clôturé en référence')}>Clôturer en référence</button>
+                  )}
+                  {!preview && can(data.user.role, 'DAF') && y.status === 'CLOSED' && (
+                    <button className="btn" onClick={() => { const reason = prompt('Motif de réouverture'); if (reason) save({ action: 'fiscalYearReopen', id: y.id, row_version: y.row_version, reason }, 'Exercice rouvert') }}>Rouvrir</button>
+                  )}
+                </div>
+              ))}
+              {!preview && can(data.user.role, 'DAF', 'COMPTABLE') && (
+                <form onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+                  await save({ action: 'fiscalYearCreate', label: f.get('label'), starts_at: f.get('starts_at'), ends_at: f.get('ends_at') }, 'Exercice créé'); e.currentTarget.reset() }}>
+                  <label className="control"><span>Libellé</span><input name="label" required maxLength={80} placeholder="2026" /></label>
+                  <label className="control"><span>Début</span><input type="date" name="starts_at" required /></label>
+                  <label className="control"><span>Fin</span><input type="date" name="ends_at" required /></label>
+                  <button className="btn primary" type="submit">Créer l’exercice</button>
+                </form>
+              )}
+            </section>
+            <section>
               <h3>Export complet anti-lock-in</h3>
               <p className="notice">Manifeste JSON + un CSV par entité de votre société, dans un ZIP lisible sans ORO-STOCKS. Secrets, jetons et CIN en clair exclus ; export journalisé, rôles DAF/ADMIN.</p>
               {!preview && can(data.user.role, 'DAF') && (
@@ -1052,13 +1081,17 @@ export default function Preferences() {
                 const f = new FormData(e.currentTarget)
                 const format = String(f.get('format'))
                 try {
-                  const blob = await (await send('export', { kind: 'accounting', from: f.get('from'), to: f.get('to'), format, journals: f.getAll('journals') })).blob()
+                  const blob = await (await send('export', { kind: 'accounting', from: f.get('from'), to: f.get('to'), format, journals: f.getAll('journals'), fiscal_year_id: f.get('fiscal_year_id') || null })).blob()
                   downloadBlob(blob, 'ORO-STOCKS-comptabilite.' + format)
                   notify('Export comptable généré et journalisé')
                 } catch (err) { notify((err as Error).message, true) }
               }}>
                 <label className="control"><span>Début de période</span><input type="date" name="from" required defaultValue={data.day.slice(0, 8) + '01'} /></label>
                 <label className="control"><span>Fin de période</span><input type="date" name="to" required defaultValue={data.day} /></label>
+                <label className="control"><span>Exercice (optionnel, remplace la période)</span>
+                  <select name="fiscal_year_id" defaultValue=""><option value="">Période libre ci-dessus</option>
+                    {data.fiscalYears.map((y) => <option key={y.id} value={y.id}>{y.label} ({y.starts_at} → {y.ends_at})</option>)}
+                  </select></label>
                 <label className="control"><span>Format</span><select name="format" defaultValue="xlsx"><option value="xlsx">XLSX (une feuille par journal + notice)</option><option value="csv">CSV</option></select></label>
                 {['VENTES','ENCAISSEMENTS','TVA','SEQUESTRES'].map((j) => (
                   <label className="control" key={j}><span>{j}</span><input type="checkbox" name="journals" value={j} defaultChecked /></label>

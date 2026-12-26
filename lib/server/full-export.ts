@@ -44,6 +44,7 @@ const TABLES = [
   ['delivery_checklists', schema.deliveryChecklists],
   ['delivery_checklist_items', schema.deliveryChecklistItems],
   ['sav_cases', schema.savCases],
+  ['fiscal_years', schema.fiscalYears],
   ['users', schema.users],
 ] as const
 

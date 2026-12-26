@@ -603,3 +603,24 @@ export const savCases = pgTable('sav_cases', {
   updated_at: creation(),
   row_version: rowVersion(),
 })
+
+
+// Exercice souple + socle passkeys (migration 015, drapeau fermé).
+export const fiscalYears = pgTable('fiscal_years', {
+  ...base(), label: t(), starts_at: date().notNull(), ends_at: date().notNull(),
+  status: t().default('OPEN'), close_reference: text(), close_sha256_hash: text(),
+  totals: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  closed_at: time(), closed_by: uuid(), reopened_at: time(), reopen_reason: text(),
+  created_by: uuid(), created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const passkeyCredentials = pgTable('passkey_credentials', {
+  ...base(), user_id: u(), credential_id: t(), public_key: t(),
+  sign_count: integer().notNull().default(0),
+  transports: jsonb().$type<string[]>().notNull().default([]),
+  label: text(), last_used_at: time(), revoked_at: time(),
+  created_at: creation(), updated_at: creation(),
+})
+export const passkeyChallenges = pgTable('passkey_challenges', {
+  ...base(), user_id: uuid(), purpose: t(), challenge_hash: t(),
+  expires_at: time().notNull(), used_at: time(), created_at: creation(),
+})

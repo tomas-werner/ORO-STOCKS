@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import Papa from 'papaparse'
 import yauzl from 'yauzl'
 import { z } from 'zod'
-import { units, logs, deals, payments, projects, clients, tenants } from '../../db/schema'
+import { units, logs, deals, payments, projects, clients, tenants, fiscalYears } from '../../db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ACCOUNTING_NOTICE, accountingHeader, accountingJournals, accountingLine, validPeriod, JOURNAL_KINDS } from '../accounting'
 import { getSettings } from './reservations'
@@ -453,9 +453,18 @@ export async function exportAccounting(tx: Tx, user: Actor, input: unknown) {
     from: z.string(), to: z.string(),
     format: z.enum(['csv', 'xlsx']),
     journals: z.array(z.enum(JOURNAL_KINDS)).min(1).max(4),
+    fiscal_year_id: z.uuid().nullish().transform((v) => v || null),
   }).parse(input)
   allow(user.role, 'DAF', 'COMPTABLE')
-  const periodError = validPeriod(x.from, x.to)
+  let from = x.from, to = x.to, fiscalLabel = ''
+  if (x.fiscal_year_id) {
+    const [year] = await tx.select().from(fiscalYears)
+      .where(and(eq(fiscalYears.tenant_id, user.tenant_id), eq(fiscalYears.id, x.fiscal_year_id)))
+    check(year, 'Exercice introuvable', 404)
+    from = year.starts_at; to = year.ends_at
+    fiscalLabel = ' — exercice ' + year.label + (year.close_reference ? ' (' + year.close_reference + ')' : '')
+  }
+  const periodError = validPeriod(from, to)
   check(!periodError, periodError || 'Période invalide')
   const t = user.tenant_id
   const [company] = await tx.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, t))
@@ -480,16 +489,16 @@ export async function exportAccounting(tx: Tx, user: Actor, input: unknown) {
     .innerJoin(clients, and(eq(clients.id, deals.client_id), eq(clients.tenant_id, t)))
     .where(eq(payments.tenant_id, t)).limit(50000)
   const { rows, totals } = accountingJournals({
-    from: x.from, to: x.to, kinds: [...new Set(x.journals)],
+    from, to, kinds: [...new Set(x.journals)],
     deals: dealRows.map((d) => ({ ...d, created_at: String(d.created_at) })),
     payments: paymentRows,
   })
-  const title = settings.accounting_export_label + ' — ' + (company?.name || '') + ' — ' + x.from + ' au ' + x.to
+  const title = settings.accounting_export_label + ' — ' + (company?.name || '') + ' — ' + from + ' au ' + to + fiscalLabel
   await tx.insert(logs).values({
     tenant_id: t, actor_id: user.id, entity: 'accounting', action: 'EXPORT_ACCOUNTING',
-    details: { from: x.from, to: x.to, format: x.format, journals: x.journals, rows: rows.length },
+    details: { from, to, fiscal_year_id: x.fiscal_year_id, format: x.format, journals: x.journals, rows: rows.length },
   })
-  const headers = { ...noStore, 'Content-Disposition': 'attachment; filename="ORO-STOCKS-comptabilite-' + x.from + '_' + x.to + '.' + x.format + '"' }
+  const headers = { ...noStore, 'Content-Disposition': 'attachment; filename="ORO-STOCKS-comptabilite-' + from + '_' + to + '.' + x.format + '"' }
   if (x.format === 'csv')
     return new Response(csv([[title], [ACCOUNTING_NOTICE], accountingHeader, ...rows.map(accountingLine)]),
       { headers: { ...headers, 'Content-Type': 'text/csv; charset=utf-8' } })

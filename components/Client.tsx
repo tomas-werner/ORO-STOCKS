@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { signIn, signOut } from 'next-auth/react'
-import Workspace from './Workspace'
+import dynamic from 'next/dynamic'
+const Workspace = dynamic(() => import('./Workspace'))
 import { Logo } from './context'
 import { LockKeyhole, ArrowRight, Copy } from 'lucide-react'
 import type { Mode } from '../lib/server/mode'

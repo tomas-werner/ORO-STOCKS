@@ -20,3 +20,22 @@ Conserver le socle Next.js et PostgreSQL de ORO STOCKS. Reprendre les éléments
 - [use-media-query.ts de Tablecn](https://github.com/sadmann7/tablecn/blob/ce1f2dab6a39d26d21ebc6dc8c5cfaf106ba660f/src/hooks/use-media-query.ts) est inclus dans `components/use-media-query.ts`. Le menu et la pagination s’adaptent à l’écran.
 - Les avis des auteurs se trouvent dans [propdesk.txt](../licences/propdesk.txt) et [tablecn.md](../licences/tablecn.md). Les conserver avec les copies distribuées de ces composants.
 - Bibliothèques installées via npm et figées dans `package-lock.json`, notamment [TanStack Table](https://github.com/TanStack/table), [Drizzle](https://github.com/drizzle-team/drizzle-orm), [Auth.js](https://github.com/nextauthjs/next-auth), [ExcelJS](https://github.com/exceljs/exceljs) et [Cloudinary Node SDK](https://github.com/cloudinary/cloudinary_npm).
+
+## Montée des actions GitHub (Node 24) — préparée, à appliquer par Yassine
+
+Avertissement CI du 2026-12-26 : Node.js 20 déprécié pour
+`actions/checkout@v4`, `actions/setup-node@v4` et
+`gitleaks/gitleaks-action@v2`, forcés sur Node.js 24. Le connecteur Muse
+n'a pas la permission GitHub « Workflows » : aucun fichier
+`.github/workflows/*` n'est poussé par l'agent. Remplacements prêts à
+appliquer dans l'interface GitHub (ou après octroi de la permission) :
+
+| Fichier | Actuel | Remplacement |
+|---|---|---|
+| `.github/workflows/controle.yml` | `actions/checkout@v4` | `actions/checkout@v5` |
+| `.github/workflows/controle.yml` | `actions/setup-node@v4` | `actions/setup-node@v5` |
+| `.github/workflows/gitleaks.yml` | `actions/checkout@v4` | `actions/checkout@v5` |
+| `.github/workflows/gitleaks.yml` | `gitleaks/gitleaks-action@v2` | dernière majeure publiée, à vérifier sur la page de l'action avant application |
+
+Après application : vérifier que les deux workflows passent au vert sur la
+PR suivante avant fusion.
