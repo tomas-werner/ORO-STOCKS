@@ -1,0 +1,21 @@
+name: Scan secrets (Gitleaks)
+# Ajouté en lot C (2026-12-26). Vérifier la licence de l'Action Gitleaks
+# pour l'usage retenu (CLI MIT, licence de l'Action distincte) ; à défaut,
+# remplacer par le CLI Gitleaks. Voir docs/GATE-EXPLOITATION.md section 6.
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
