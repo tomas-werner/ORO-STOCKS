@@ -9,6 +9,7 @@ import { TITLE_NOTICE, TITLE_EVENT_KINDS, titleEventLabel, titleStatusLabel } fr
 import { DOCUMENT_NOTICE, DOCUMENT_KINDS, documentKindLabel, documentLanguageLabel, documentKeys } from '../lib/bilingual'
 import { PRIVACY_NOTICE, CONSENT_PURPOSES, consentPurposeLabel } from '../lib/privacy'
 import { explainImportError } from '../lib/autonomy'
+import type { ImportSimulation } from '../lib/import-export'
 import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
 import { downloadBlob } from './context'
 import { columns, stat, type Grid } from '../lib/model'
@@ -95,6 +96,14 @@ const titles: Record<string, string> = {
   totpConfirm: 'Confirmer le second facteur',
   totpDisable: 'Désactiver le second facteur',
   totpReset: 'Réinitialiser le second facteur',
+  deliverySettings: 'Paramètres livraison & SAV',
+  checklistCreate: 'Créer une checklist',
+  checklistItemAdd: 'Ajouter un point',
+  checklistItemUpdate: 'Mettre à jour le point',
+  checklistTransition: 'Transition checklist',
+  checklistPv: 'Enregistrer le PV',
+  savCreate: 'Ouvrir un cas SAV',
+  savTransition: 'Transition SAV',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -175,6 +184,7 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     confirmation: string
   }>()
   const [inspecting, setInspecting] = useState(false)
+  const [simulation, setSimulation] = useState<ImportSimulation>()
   const [issue, setIssue] = useState('')
   const ref = useRef<HTMLDialogElement>(null)
   const [hide, changeHide] = useState(hidden),
@@ -1012,6 +1022,50 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       note =
         'Réservé à l’administrateur. Refusé si un dossier est en cours. Nom, coordonnées et CIN sont effacés, le portail est révoqué et les consentements retirés ; les montants et actes restent pour la comptabilité.'
       break
+    case 'deliverySettings': {
+      const d = data.deliverySettings
+      select('delivery_enabled', 'Livraison / SAV activé', status, d.delivery_enabled ? 'yes' : 'no')
+      select('delivery_pv_required', 'PV obligatoire pour terminer', status, d.delivery_pv_required ? 'yes' : 'no')
+      number('sav_default_due_days', 'Délai SAV par défaut (jours)', d.sav_default_due_days)
+      note = 'Paramètres société sous votre responsabilité. Les modèles d’étapes par défaut restent modifiables par checklist.'
+      break
+    }
+    case 'checklistCreate':
+      select('kind', 'Type', [['DOSSIER','Checklist dossier'],['LIVRAISON','Checklist livraison']], entity || 'DOSSIER')
+      add('title', 'Titre', '', true)
+      add('due_at', 'Échéance', '', true, 'date')
+      note = 'Les étapes du modèle société sont reprises. Une seule checklist active par type et par dossier.'
+      break
+    case 'checklistItemAdd':
+      add('label', 'Point à vérifier')
+      select('required', 'Obligatoire', status, 'yes')
+      add('due_at', 'Échéance', '', true, 'date')
+      break
+    case 'checklistItemUpdate':
+      select('status', 'Statut', [['PENDING','À faire'],['DONE','Fait'],['NOT_APPLICABLE','Sans objet'],['BLOCKED','Bloqué / réserve']], entity || 'DONE')
+      add('body', 'Description / réserve', '', true, 'textarea')
+      note = 'Un point bloqué doit être décrit. Conflit de version = recharger avant de modifier.'
+      break
+    case 'checklistTransition':
+      select('status', 'Nouveau statut', [['OPEN','Ouverte'],['IN_PROGRESS','En cours'],['COMPLETED','Terminée'],['CANCELLED','Annulée']], entity || 'IN_PROGRESS')
+      add('cancel_reason', 'Motif si annulation', '', true)
+      break
+    case 'checklistPv':
+      add('pv_reference', 'Référence du PV')
+      add('pv_signed_at', 'Date du PV', today(), false, 'date')
+      note = 'Empreinte SHA-256 calculée sur le contenu canonique et l’état des étapes. Elle trace le contenu enregistré, sans valoir signature juridique.'
+      break
+    case 'savCreate':
+      add('title', 'Titre du cas')
+      add('body', 'Description', '', false, 'textarea')
+      select('priority', 'Priorité', [['LOW','Basse'],['NORMAL','Normale'],['HIGH','Haute']], 'NORMAL')
+      add('due_at', 'Échéance', '', true, 'date')
+      note = 'Cas interne rattaché au dossier. Aucun envoi externe.'
+      break
+    case 'savTransition':
+      select('status', 'Nouveau statut', [['OPEN','Ouvert'],['IN_PROGRESS','En cours'],['RESOLVED','Résolu'],['CLOSED','Clôturé'],['CANCELLED','Annulé']], entity || 'IN_PROGRESS')
+      add('cancel_reason', 'Motif si annulation', '', true)
+      break
     case 'import':
       list.push(projectInput)
       note =
@@ -1064,6 +1118,23 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     }
     if (k === 'import') {
       if (inspecting || busy) return
+      if (!simulation) {
+        setIssue('')
+        setInspecting(true)
+        try {
+          form.set('simulate', '1')
+          setSimulation(await (await send('import', form)).json())
+        } catch (err) {
+          setIssue((err as Error).message)
+        } finally {
+          setInspecting(false)
+        }
+        return
+      }
+      if (!simulation.ok) {
+        setSimulation(undefined)
+        return
+      }
       if (!report) {
         setIssue('')
         setInspecting(true)
@@ -1087,6 +1158,36 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       }, 'Lots importés')
     }
     const payload: Record<string, unknown> = { ...v, action: k }
+    if (k === 'deliverySettings') {
+      payload.delivery_enabled = v.delivery_enabled === 'yes'
+      payload.delivery_pv_required = v.delivery_pv_required === 'yes'
+      payload.sav_default_due_days = Number(v.sav_default_due_days)
+    }
+    if (k === 'checklistCreate' || k === 'savCreate') {
+      payload.deal_id = deal!.id
+      if (!v.due_at) delete payload.due_at
+      if (!v.title && k === 'checklistCreate') delete payload.title
+    }
+    if (k === 'checklistItemAdd') {
+      payload.checklist_id = id
+      payload.required = v.required === 'yes'
+      if (!v.due_at) delete payload.due_at
+    }
+    if (k === 'checklistItemUpdate') {
+      payload.item_id = id
+      payload.row_version = Number(entity?.split(':')[1] || 1)
+      if (!v.body) delete payload.body
+    }
+    if (k === 'checklistTransition' || k === 'checklistPv') {
+      payload.checklist_id = id
+      payload.row_version = Number(entity?.split(':')[1] || 1)
+      if (!v.cancel_reason) delete payload.cancel_reason
+    }
+    if (k === 'savTransition') {
+      payload.sav_id = id
+      payload.row_version = Number(entity?.split(':')[1] || 1)
+      if (!v.cancel_reason) delete payload.cancel_reason
+    }
     if (id) payload.id = id
     if (k === 'field') {
       payload.sort_order = Number(v.sort_order)
@@ -1434,6 +1535,16 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                 <small>Détail technique : {issue}</small>
               </p>
             )}
+            {k === 'import' && simulation && (
+              <div className="notice" role="status">
+                <strong>Simulation sans écriture · {simulation.ok ? 'prête au contrôle' : 'à corriger'}</strong>
+                <p>{simulation.summary.valid} valide(s) · {simulation.summary.invalid} invalide(s) · {simulation.summary.duplicateLines} doublon(s) · {simulation.summary.totalPrice} DH · {simulation.summary.totalArea} m²</p>
+                {simulation.errors.slice(0, 30).map((e, i) => <p key={'e'+i}>{e.message}</p>)}
+                {simulation.duplicates.slice(0, 30).map((d, i) => <p key={'d'+i}>{d.message}</p>)}
+                {simulation.warnings.slice(0, 10).map((w, i) => <p key={'w'+i}>{w.message}</p>)}
+                <p>{simulation.ok ? 'Aucune écriture effectuée. Lancez maintenant le contrôle signé.' : 'Corrigez le fichier puis relancez la simulation.'}</p>
+              </div>
+            )}
             {k === 'import' && report && (
               <div className="notice" role="status">
                 <strong>
@@ -1497,7 +1608,11 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
                                 ? 'Contrôle…'
                                 : report
                                   ? 'Confirmer l’import'
-                                  : 'Contrôler le fichier'
+                                  : simulation?.ok
+                                    ? 'Contrôler le fichier'
+                                    : simulation
+                                      ? 'Relancer la simulation'
+                                      : 'Simuler sans écrire'
                               : 'Enregistrer'}
               </button>
             </div>

@@ -46,6 +46,7 @@ import { totpEncryptionConfigured } from './totp'
 import { SNAPSHOT_LIMITS, snapshotPagination } from '../production'
 import { internalAlerts } from '../alerts'
 import { fundCallReminders, stockAnomalies } from './vefa'
+import { getDeliverySettings, listDelivery } from './delivery'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -586,6 +587,9 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
   // P1 1.10.0 — anomalies stock et relances d'appels dues, lecture seule,
   // aucun envoi externe. Réservé finance/admin comme les appels de fonds.
   const anomalies = finance || admin ? await stockAnomalies(tx) : []
+  const deliveryVisible = can(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
+  const delivery = deliveryVisible ? await listDelivery(tx, t) : { checklists: [], savCases: [] }
+  const deliverySettings = await getDeliverySettings(tx, t)
   const reminders = finance || admin ? await fundCallReminders(tx, t) : []
   for (const a of anomalies)
     alertCenter.unshift({
@@ -676,6 +680,8 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     alertJournal,
     stockAnomalies: anomalies,
     fundCallReminders: reminders,
+    delivery,
+    deliverySettings,
     pagination: snapshotPagination({
       units: unitList.length,
       deals: dealList.length,

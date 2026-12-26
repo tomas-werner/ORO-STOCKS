@@ -19,6 +19,7 @@ import { TITLE_NOTICE, quotePartText, titleEventLabel, titleStatusLabel } from '
 import { documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
 import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
 import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
+import { DELIVERY_NOTICE, checklistItemStatusLabel, checklistStatusLabel, deliveryKindLabel, savPriorityLabel, savStatusLabel } from '../lib/delivery'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -143,6 +144,71 @@ function SalesSection({ row: r }: { row: Row }) {
           )}
         </div>
       )}
+    </section>
+  )
+}
+
+function DeliverySection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const d = r.d
+  if (!d || !can(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')) return null
+  const checklists = data.delivery.checklists.filter((c) => c.deal_id === d.id)
+  const savCases = data.delivery.savCases.filter((c) => c.deal_id === d.id)
+  const writable = !preview && data.deliverySettings.delivery_enabled
+  return (
+    <section>
+      <h3>Checklist dossier, livraison & SAV</h3>
+      <p className="notice">{DELIVERY_NOTICE}</p>
+      {!data.deliverySettings.delivery_enabled && <p className="notice">Désactivé dans les paramètres société.</p>}
+      {checklists.map((c) => (
+        <div key={c.id}>
+          <div className="listline">
+            <div>
+              <strong>{c.title}</strong>
+              <small>{deliveryKindLabel[c.kind as keyof typeof deliveryKindLabel]} · {checklistStatusLabel[c.status as keyof typeof checklistStatusLabel]} · {c.progress.done}/{c.progress.total} point(s){c.due_at ? ' · échéance ' + dateFR(c.due_at) : ''}{c.pv_reference ? ' · PV ' + c.pv_reference : ''}</small>
+              {c.pv_sha256_hash && <small>PV SHA-256 · {c.pv_sha256_hash}</small>}
+            </div>
+            <span className="badge">{c.progress.percent} %</span>
+          </div>
+          {c.items.map((item) => (
+            <div className="listline" key={item.id}>
+              <div>
+                <strong>{item.label}</strong>
+                <small>{checklistItemStatusLabel[item.status as keyof typeof checklistItemStatusLabel]}{item.is_required ? ' · obligatoire' : ' · optionnel'}{item.due_at ? ' · ' + dateFR(item.due_at) : ''}{item.body ? ' · ' + item.body : ''}</small>
+              </div>
+              {writable && ['OPEN','IN_PROGRESS'].includes(c.status) && (
+                <button className="btn" onClick={() => open('checklistItemUpdate', r, item.id, 'DONE:' + item.row_version)}>Mettre à jour</button>
+              )}
+            </div>
+          ))}
+          {writable && (
+            <div className="actions">
+              {['OPEN','IN_PROGRESS'].includes(c.status) && <button className="btn" onClick={() => open('checklistItemAdd', r, c.id)}>Ajouter un point</button>}
+              <button className="btn" onClick={() => open('checklistTransition', r, c.id, (c.status === 'OPEN' ? 'IN_PROGRESS' : 'COMPLETED') + ':' + c.row_version)}>Transition</button>
+              {c.kind === 'LIVRAISON' && c.status !== 'CANCELLED' && <button className="btn" onClick={() => open('checklistPv', r, c.id, ':' + c.row_version)}>Enregistrer le PV</button>}
+            </div>
+          )}
+        </div>
+      ))}
+      {!checklists.length && <p className="empty">Aucune checklist sur ce dossier.</p>}
+      {writable && (
+        <div className="actions">
+          <button className="btn primary" onClick={() => open('checklistCreate', r, undefined, 'DOSSIER')}>Checklist dossier</button>
+          <button className="btn" onClick={() => open('checklistCreate', r, undefined, 'LIVRAISON')}>Checklist livraison</button>
+          <button className="btn" onClick={() => open('savCreate', r)}>Ouvrir un SAV</button>
+        </div>
+      )}
+      {savCases.map((sav) => (
+        <div className="listline" key={sav.id}>
+          <div>
+            <strong>{sav.title}</strong>
+            <small>{savStatusLabel[sav.status as keyof typeof savStatusLabel]} · priorité {savPriorityLabel[sav.priority as keyof typeof savPriorityLabel]}{sav.due_at ? ' · échéance ' + dateFR(sav.due_at) : ''} · {sav.body}</small>
+          </div>
+          {writable && !['CLOSED','CANCELLED'].includes(sav.status) && (
+            <button className="btn" onClick={() => open('savTransition', r, sav.id, (sav.status === 'OPEN' ? 'IN_PROGRESS' : sav.status === 'IN_PROGRESS' ? 'RESOLVED' : 'CLOSED') + ':' + sav.row_version)}>Transition</button>
+          )}
+        </div>
+      ))}
     </section>
   )
 }
@@ -905,6 +971,7 @@ export default function Detail({ row: r }: { row: Row }) {
               <small className="notice">{COLLECTION_NOTICE}</small>
             </section>
           )}
+          <DeliverySection row={r} />
           <VefaSection row={r} />
           <TitleSection row={r} />
           <BuyerSection row={r} />

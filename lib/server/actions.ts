@@ -80,6 +80,16 @@ import { maskCin } from '../privacy'
 import { orphanCleanupDecision } from '../orphans'
 import { cleanupOrphans } from './orphans'
 import {
+  addChecklistItem,
+  createChecklist,
+  createSavCase,
+  recordPv,
+  transitionChecklist,
+  transitionSavCase,
+  updateChecklistItem,
+  updateDeliverySettings,
+} from './delivery'
+import {
   escrowReleaseDecision,
   restoredState,
   undoResiliationDecision,
@@ -559,6 +569,64 @@ const command = z.discriminatedUnion('action', [
     public_ids: z.array(z.string().trim().min(1).max(500)).min(1).max(100),
     reason,
     confirmation: z.string().trim().max(40),
+  }),
+  z.object({
+    action: z.literal('deliverySettings'),
+    delivery_enabled: z.boolean(),
+    delivery_pv_required: z.boolean(),
+    sav_default_due_days: z.int().min(1).max(365),
+  }),
+  z.object({
+    action: z.literal('checklistCreate'),
+    deal_id: id,
+    kind: z.enum(['DOSSIER', 'LIVRAISON']),
+    title: z.string().trim().min(2).max(160).optional(),
+    due_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('checklistItemAdd'),
+    checklist_id: id,
+    label: z.string().trim().min(2).max(160),
+    required: z.boolean().default(true),
+    due_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('checklistItemUpdate'),
+    item_id: id,
+    row_version: z.int().min(1),
+    status: z.enum(['PENDING', 'DONE', 'NOT_APPLICABLE', 'BLOCKED']),
+    body: z.string().trim().max(4000).nullish().transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('checklistTransition'),
+    checklist_id: id,
+    row_version: z.int().min(1),
+    status: z.enum(['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']),
+    cancel_reason: z.string().trim().min(2).max(500).optional(),
+  }),
+  z.object({
+    action: z.literal('checklistPv'),
+    checklist_id: id,
+    row_version: z.int().min(1),
+    pv_reference: z.string().trim().min(1).max(120),
+    pv_signed_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  }),
+  z.object({
+    action: z.literal('savCreate'),
+    deal_id: id,
+    title: z.string().trim().min(2).max(160),
+    body: z.string().trim().min(2).max(4000),
+    priority: z.enum(['LOW', 'NORMAL', 'HIGH']).default('NORMAL'),
+    due_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().transform((v) => v || null),
+    checklist_item_id: id.nullish().transform((v) => v || null),
+    portal_request_id: id.nullish().transform((v) => v || null),
+  }),
+  z.object({
+    action: z.literal('savTransition'),
+    sav_id: id,
+    row_version: z.int().min(1),
+    status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'CANCELLED']),
+    cancel_reason: z.string().trim().min(2).max(500).optional(),
   }),
   z.object({
     action: z.literal('view'),
@@ -2443,6 +2511,41 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
         details: { reason: x.reason, requested: decision.ids, deleted },
       })
       return { id: deleted[0] || decision.ids[0], count: deleted.length }
+    }
+    case 'deliverySettings': {
+      const { action, ...data } = x
+      await updateDeliverySettings(tx, actor, data)
+      return { id: tenant_id }
+    }
+    case 'checklistCreate': {
+      const { action, ...data } = x
+      const created = await createChecklist(tx, actor, data)
+      return { id: created.checklist.id, count: created.items.length }
+    }
+    case 'checklistItemAdd': {
+      const { action, ...data } = x
+      return { id: (await addChecklistItem(tx, actor, data)).id }
+    }
+    case 'checklistItemUpdate': {
+      const { action, ...data } = x
+      return { id: (await updateChecklistItem(tx, actor, data)).id }
+    }
+    case 'checklistTransition': {
+      const { action, ...data } = x
+      return { id: (await transitionChecklist(tx, actor, data)).id }
+    }
+    case 'checklistPv': {
+      const { action, ...data } = x
+      const updated = await recordPv(tx, actor, data)
+      return { id: updated.id, sha256: updated.pv_sha256_hash || undefined }
+    }
+    case 'savCreate': {
+      const { action, ...data } = x
+      return { id: (await createSavCase(tx, actor, data)).id }
+    }
+    case 'savTransition': {
+      const { action, ...data } = x
+      return { id: (await transitionSavCase(tx, actor, data)).id }
     }
     case 'view': {
       const { action, ...data } = x
