@@ -128,9 +128,38 @@ export default function Workspace({
     if (timer.current) clearTimeout(timer.current)
     if (!bad) timer.current = setTimeout(() => setToast(null), 5500)
   }
+  // Idempotence côté client (correctif audit 1.14.0) : pour les actions
+  // idempotentes, une clé stable par contenu exact est envoyée en en-tête
+  // Idempotency-Key ; une relance (double clic, réponse perdue, resoumission
+  // du même formulaire) rejoue le résultat serveur sans doublon.
+  const idempotencyKeys = useRef(new Map<string, string>())
+  const IDEMPOTENT_ACTIONS = new Set([
+    'savCreate',
+    'settlementCreate',
+    'eoiCreate',
+    'generateSchedule',
+    'issueFundCall',
+  ])
+  function idempotencyKey(path: string, body?: unknown) {
+    if (body instanceof FormData) {
+      const provided = body.get('idempotency_key')
+      return typeof provided === 'string' && provided ? provided : undefined
+    }
+    if (path !== 'actions' || !body || typeof body !== 'object') return undefined
+    const action = (body as { action?: string }).action
+    if (!action || !IDEMPOTENT_ACTIONS.has(action)) return undefined
+    const fingerprint = JSON.stringify(body)
+    let key = idempotencyKeys.current.get(fingerprint)
+    if (!key) {
+      key = crypto.randomUUID()
+      idempotencyKeys.current.set(fingerprint, key)
+    }
+    return key
+  }
   async function send(path: string, body?: unknown) {
     if (preview) throw Error('Visite en lecture seule')
     const form = body instanceof FormData
+    const idem = idempotencyKey(path, body)
     const resp = await fetch('/api/' + path, {
       method: body === undefined ? 'GET' : 'POST',
       cache: 'no-store',
@@ -139,6 +168,7 @@ export default function Workspace({
         ...(!form ? { 'Content-Type': 'application/json' } : {}),
         ...(tenant ? { 'X-Tenant': tenant } : {}),
         ...(demo ? { 'X-Demo-Role': demoRole } : {}),
+        ...(idem ? { 'Idempotency-Key': idem } : {}),
       },
       body: form ? body : JSON.stringify(body),
     })

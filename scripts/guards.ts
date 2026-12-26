@@ -35,6 +35,25 @@ export const tables = [
   'portal_access',
   'portal_requests',
   'privacy_consents',
+  // P1 1.10.0, P2 1.11/1.12.0, 1.13.0, P3 1.14.0 : tables ajoutées après
+  // le lot 5, dans l'ordre des dépendances de restauration. Elles étaient
+  // absentes de la sauvegarde et du contrôle des politiques (correctif
+  // 1.14.0, cause probable d'échec CI 1.13.0 via les contrôles de schéma).
+  'idempotency_keys',
+  'delivery_checklists',
+  'delivery_checklist_items',
+  'sav_cases',
+  'fiscal_years',
+  'passkey_credentials',
+  'passkey_challenges',
+  'agencies',
+  'agency_allocations',
+  'deal_agency_attributions',
+  'agency_commission_settlements',
+  'launch_campaigns',
+  'eoi_entries',
+  'showcase_units',
+  'whatsapp_drafts',
   'audit_logs',
 ] as const
 // Tables ajoutées au lot 2 : absentes des sauvegardes antérieures, qui restent
@@ -70,6 +89,25 @@ export const lot5Tables = [
   'portal_requests',
   'privacy_consents',
 ] as const
+// Tables postérieures au lot 5 : absentes des sauvegardes antérieures, qui
+// restent restaurables (compteur à zéro, aucun fichier attendu).
+export const laterTables = [
+  'idempotency_keys',
+  'delivery_checklists',
+  'delivery_checklist_items',
+  'sav_cases',
+  'fiscal_years',
+  'passkey_credentials',
+  'passkey_challenges',
+  'agencies',
+  'agency_allocations',
+  'deal_agency_attributions',
+  'agency_commission_settlements',
+  'launch_campaigns',
+  'eoi_entries',
+  'showcase_units',
+  'whatsapp_drafts',
+] as const
 export type Table = (typeof tables)[number]
 export async function checkGuards(c: pg.Client) {
   const policies = await c.query(
@@ -81,7 +119,7 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     `select count(*)::int as n from pg_policies where schemaname='public' and tablename=any($1)`,
     [tables],
   )
-  if (total.rows[0].n !== tables.length + 3 || policies.rowCount !== total.rows[0].n)
+  if (total.rows[0].n !== tables.length + 4 || policies.rowCount !== total.rows[0].n)
     throw Error('Politiques inattendues')
   function policy(table: Table, name: string, expression: string, mode = 'PERMISSIVE', command = 'ALL') {
     if (
@@ -108,6 +146,13 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     'SELECT',
   )
   policy('saved_views', 'my_views', '(user_id = ps_actor())', 'RESTRICTIVE')
+  policy(
+    'business_settings',
+    'showcase_lookup',
+    '(public_showcase AND (public_showcase_slug = ps_showcase_slug()))',
+    'PERMISSIVE',
+    'SELECT',
+  )
   policy(
     'portal_access',
     'portal_lookup',
@@ -148,8 +193,30 @@ where schemaname='public' and tablename=any($1) and roles='{public}'`,
     ['generated_documents', 'generated_document_guard', 'ps_generated_document_guard'],
     ['portal_access', 'portal_access_guard', 'ps_portal_access_guard'],
     ['portal_requests', 'portal_request_guard', 'ps_portal_request_guard'],
+    ['delivery_checklists', 'delivery_guard', 'ps_delivery_guard'],
+    ['delivery_checklist_items', 'delivery_guard', 'ps_delivery_guard'],
+    ['sav_cases', 'delivery_guard', 'ps_delivery_guard'],
+    ...[
+      'agencies',
+      'agency_allocations',
+      'deal_agency_attributions',
+      'agency_commission_settlements',
+      'launch_campaigns',
+      'eoi_entries',
+      'showcase_units',
+      'whatsapp_drafts',
+    ].map((t) => [t, 'commercial_guard', 'ps_commercial_guard']),
+    ['agency_commission_settlements', 'settlements_no_delete', 'ps_block'],
+    // audit_change partout sauf tenants/audit_logs et les tables passkeys
+    // (identifiants/défis sensibles, volontairement hors journal valeurs).
     ...tables
-      .filter((t) => t !== 'tenants' && t !== 'audit_logs')
+      .filter(
+        (t) =>
+          t !== 'tenants' &&
+          t !== 'audit_logs' &&
+          t !== 'passkey_credentials' &&
+          t !== 'passkey_challenges',
+      )
       .map((t) => [t, 'audit_change', 'ps_log']),
   ]
   for (const [table, name, fn] of needed)

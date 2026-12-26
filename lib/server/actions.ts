@@ -91,6 +91,22 @@ import {
 } from './delivery'
 import { closeFiscalYear, createFiscalYear, reopenFiscalYear } from './fiscal'
 import {
+  archiveAgency,
+  cancelAllocation,
+  createAgency,
+  createAllocation,
+  createAttribution,
+  createCampaign,
+  createEoiEntry,
+  createSettlement,
+  createWhatsappDraft,
+  discardWhatsappDraft,
+  setShowcaseUnit,
+  transitionCampaign,
+  transitionEoiEntry,
+  updateCommercialFlags,
+} from './commercial'
+import {
   escrowReleaseDecision,
   restoredState,
   undoResiliationDecision,
@@ -549,7 +565,7 @@ const command = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('recordConsent'),
     client_id: id,
-    purpose: z.enum(['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING']),
+    purpose: z.enum(['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING', 'WHATSAPP']),
     status: z.enum(['GRANTED', 'WITHDRAWN']),
     note: opt,
   }),
@@ -633,6 +649,69 @@ const command = z.discriminatedUnion('action', [
     starts_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), ends_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
   z.object({ action: z.literal('fiscalYearClose'), id, row_version: z.int().min(1) }),
   z.object({ action: z.literal('fiscalYearReopen'), id, row_version: z.int().min(1), reason }),
+  // Lot C P3 1.14.0 — extension commerciale (drapeaux fermés par défaut).
+  z.object({
+    action: z.literal('commercialFlags'),
+    agency_allocations: z.boolean(),
+    launch_eoi: z.boolean(),
+    public_showcase: z.boolean(),
+    whatsapp_drafts: z.boolean(),
+    public_showcase_slug: z.string().trim().max(64).nullish().transform((v) => v || null),
+  }),
+  z.object({ action: z.literal('agencyCreate'), name: txt, contact_name: opt, email: opt, phone: opt }),
+  z.object({ action: z.literal('agencyArchive'), agency_id: id, row_version: z.int().min(1) }),
+  z.object({
+    action: z.literal('allocationCreate'), agency_id: id, unit_id: id,
+    starts_at: z.iso.date().nullish().transform((v) => v || null), expires_at: z.iso.date(), body: opt,
+  }),
+  z.object({
+    action: z.literal('allocationCancel'), allocation_id: id,
+    row_version: z.int().min(1), cancel_reason: reason,
+  }),
+  z.object({
+    action: z.literal('attributionCreate'), deal_id: id, agency_id: id,
+    allocation_id: id.nullish().transform((v) => v || null),
+    commission_rate_pct: percent,
+  }),
+  z.object({
+    action: z.literal('settlementCreate'), attribution_id: id, amount: positive,
+    paid_at: date, reference: txt, body: opt,
+  }),
+  z.object({
+    action: z.literal('campaignCreate'), name: txt,
+    project_id: id.nullish().transform((v) => v || null),
+    opens_at: z.iso.datetime().nullish().transform((v) => v || null),
+    closes_at: z.iso.datetime().nullish().transform((v) => v || null),
+    body: opt,
+  }),
+  z.object({
+    action: z.literal('campaignTransition'), campaign_id: id,
+    row_version: z.int().min(1), status: z.enum(['DRAFT', 'OPEN', 'CLOSED', 'CANCELLED']),
+  }),
+  z.object({
+    action: z.literal('eoiCreate'), campaign_id: id, full_name: txt,
+    phone: opt, email: opt,
+    client_id: id.nullish().transform((v) => v || null),
+    unit_id: id.nullish().transform((v) => v || null),
+    body: opt,
+  }),
+  z.object({
+    action: z.literal('eoiTransition'), eoi_id: id,
+    row_version: z.int().min(1), status: z.enum(['QUEUED', 'CONTACTED', 'WITHDRAWN', 'CLOSED']),
+  }),
+  z.object({
+    action: z.literal('showcaseUnit'), unit_id: id,
+    is_published: z.boolean(), publish_price: z.boolean(), public_label: opt,
+  }),
+  z.object({
+    action: z.literal('whatsappDraftCreate'), client_id: id,
+    deal_id: id.nullish().transform((v) => v || null),
+    body: z.string().trim().min(2).max(4000),
+  }),
+  z.object({
+    action: z.literal('whatsappDraftDiscard'), draft_id: id,
+    row_version: z.int().min(1), discard_reason: reason,
+  }),
   z.object({
     action: z.literal('view'),
     entity_type: z.enum(['units', 'deals', 'finance', 'vault']),
@@ -2555,6 +2634,20 @@ export async function execute(tx: Tx, actor: Actor, input: unknown): Promise<Com
     case 'fiscalYearCreate': { const { action, ...data } = x; return { id: (await createFiscalYear(tx, actor, data)).id } }
     case 'fiscalYearClose': { const { action, ...data } = x; const r = await closeFiscalYear(tx, actor, data); return { id: r.id, sha256: r.close_sha256_hash || undefined } }
     case 'fiscalYearReopen': { const { action, ...data } = x; return { id: (await reopenFiscalYear(tx, actor, data)).id } }
+    case 'commercialFlags': { const { action, ...data } = x; await updateCommercialFlags(tx, actor, data); return { id: tenant_id } }
+    case 'agencyCreate': { const { action, ...data } = x; return { id: (await createAgency(tx, actor, data)).id } }
+    case 'agencyArchive': { const { action, ...data } = x; return { id: (await archiveAgency(tx, actor, data)).id } }
+    case 'allocationCreate': { const { action, ...data } = x; return { id: (await createAllocation(tx, actor, data)).id } }
+    case 'allocationCancel': { const { action, ...data } = x; return { id: (await cancelAllocation(tx, actor, data)).id } }
+    case 'attributionCreate': { const { action, ...data } = x; return { id: (await createAttribution(tx, actor, data)).id } }
+    case 'settlementCreate': { const { action, ...data } = x; const r = await createSettlement(tx, actor, data); return { id: r.id } }
+    case 'campaignCreate': { const { action, ...data } = x; return { id: (await createCampaign(tx, actor, data)).id } }
+    case 'campaignTransition': { const { action, ...data } = x; return { id: (await transitionCampaign(tx, actor, data)).id } }
+    case 'eoiCreate': { const { action, ...data } = x; const r = await createEoiEntry(tx, actor, data); return { id: r.id } }
+    case 'eoiTransition': { const { action, ...data } = x; return { id: (await transitionEoiEntry(tx, actor, data)).id } }
+    case 'showcaseUnit': { const { action, ...data } = x; return { id: (await setShowcaseUnit(tx, actor, data)).id } }
+    case 'whatsappDraftCreate': { const { action, ...data } = x; return { id: (await createWhatsappDraft(tx, actor, data)).id } }
+    case 'whatsappDraftDiscard': { const { action, ...data } = x; return { id: (await discardWhatsappDraft(tx, actor, data)).id } }
     case 'view': {
       const { action, ...data } = x
       return changed(

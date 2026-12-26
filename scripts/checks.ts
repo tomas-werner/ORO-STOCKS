@@ -22,15 +22,18 @@ export async function checkDatabase(connectionString: string) {
         AND NOT bool_or(has_table_privilege(oid,'DELETE,TRUNCATE'))
         AND EXISTS(SELECT FROM pg_index WHERE indexrelid='public.uq_one_active_deal_per_unit'::regclass
           AND indrelid='public.deals'::regclass AND indisvalid AND indisunique AND indpred IS NOT NULL)
-        AND count(*)=34
+        AND count(*)=49
         AND bool_and(relrowsecurity AND relforcerowsecurity AND NOT pg_has_role(relowner,'MEMBER')
           AND has_table_privilege(oid,'SELECT')
           AND (relname='tenants' OR has_table_privilege(oid,'INSERT'))
-          AND (relname IN ('audit_logs','tenants') OR has_table_privilege(oid,'UPDATE')))
+          AND (relname IN ('audit_logs','tenants','agency_commission_settlements')
+            OR has_table_privilege(oid,'UPDATE'))
+          AND (relname<>'agency_commission_settlements'
+            OR NOT has_table_privilege(oid,'UPDATE')))
         AS ok
       FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r'
         AND relname IN ('tenants','users','projects','units','clients','notaries','deals',
-        'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','business_settings','reservation_options','waitlist_entries','prepared_notifications','vefa_profiles','vefa_profile_lines','project_compliance','construction_milestones','deal_installments','fund_calls','prenotations','bank_remittances','cheques','unit_titles','title_events','document_templates','generated_documents','portal_access','portal_requests','privacy_consents','audit_logs')`)
+        'access_devices','notary_acts','payments','encumbrances','custom_field_definitions','saved_views','business_settings','reservation_options','waitlist_entries','prepared_notifications','vefa_profiles','vefa_profile_lines','project_compliance','construction_milestones','deal_installments','fund_calls','prenotations','bank_remittances','cheques','unit_titles','title_events','document_templates','generated_documents','portal_access','portal_requests','privacy_consents','idempotency_keys','delivery_checklists','delivery_checklist_items','sav_cases','fiscal_years','passkey_credentials','passkey_challenges','agencies','agency_allocations','deal_agency_attributions','agency_commission_settlements','launch_campaigns','eoi_entries','showcase_units','whatsapp_drafts','audit_logs')`)
     if (result.rows[0]?.ok !== true) throw Error('Rôle ou schéma incorrect')
     await checkGuards(client)
     await client.query('ROLLBACK')

@@ -48,6 +48,7 @@ import { internalAlerts } from '../alerts'
 import { fundCallReminders, stockAnomalies } from './vefa'
 import { getDeliverySettings, listDelivery } from './delivery'
 import { listFiscalYears } from './fiscal'
+import { listCommercial } from './commercial'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -592,6 +593,9 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
   const delivery = deliveryVisible ? await listDelivery(tx, t) : { checklists: [], savCases: [] }
   const deliverySettings = await getDeliverySettings(tx, t)
   const fiscalYears = can(role, 'DAF', 'COMPTABLE') ? await listFiscalYears(tx, t) : []
+  // P3 1.14.0 : lecture bornée, montants de commission filtrés dans
+  // listCommercial (DAF/COMPTABLE/ADMIN), drapeaux visibles de tous.
+  const commercialData = await listCommercial(tx, user)
   const reminders = finance || admin ? await fundCallReminders(tx, t) : []
   for (const a of anomalies)
     alertCenter.unshift({
@@ -685,6 +689,7 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     delivery,
     deliverySettings,
     fiscalYears,
+    commercial: commercialData,
     pagination: snapshotPagination({
       units: unitList.length,
       deals: dealList.length,

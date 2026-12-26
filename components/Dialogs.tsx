@@ -14,6 +14,7 @@ import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
 import { downloadBlob } from './context'
 import { columns, stat, type Grid } from '../lib/model'
 import Detail from './Detail'
+import { ALLOCATION_NOTICE, COMMERCIAL_NOTICE, EOI_NOTICE, SHOWCASE_NOTICE, WHATSAPP_NOTICE } from '../lib/commercial'
 type Choice = string | [string, string]
 type Spec = {
   key: string
@@ -104,6 +105,20 @@ const titles: Record<string, string> = {
   checklistPv: 'Enregistrer le PV',
   savCreate: 'Ouvrir un cas SAV',
   savTransition: 'Transition SAV',
+  commercialFlags: 'Extension commerciale — drapeaux société',
+  agencyCreate: 'Nouvelle agence',
+  agencyArchive: 'Archiver l’agence',
+  allocationCreate: 'Allouer le lot à une agence (non bloquant)',
+  allocationCancel: 'Annuler l’allocation',
+  attributionCreate: 'Attribuer le dossier à une agence',
+  settlementCreate: 'Régler une commission acquise',
+  campaignCreate: 'Nouvelle campagne EOI',
+  campaignTransition: 'Transition campagne EOI',
+  eoiCreate: 'Inscrire en file EOI',
+  eoiTransition: 'Transition inscription EOI',
+  showcaseUnit: 'Publication vitrine du lot',
+  whatsappDraftCreate: 'Préparer un brouillon WhatsApp (aucun envoi)',
+  whatsappDraftDiscard: 'Abandonner le brouillon WhatsApp',
 }
 function Input({ f, onChange }: { f: Spec; onChange?: (v: string) => void }) {
   const common = {
@@ -184,6 +199,9 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
     confirmation: string
   }>()
   const [inspecting, setInspecting] = useState(false)
+  // Clé d'idempotence d'import : générée une fois par contrôle confirmé,
+  // réutilisée telle quelle en relance (en-tête client, audit 1.14.0).
+  const importKey = useRef('')
   const [simulation, setSimulation] = useState<ImportSimulation>()
   const [issue, setIssue] = useState('')
   const ref = useRef<HTMLDialogElement>(null)
@@ -1066,6 +1084,85 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       select('status', 'Nouveau statut', [['OPEN','Ouvert'],['IN_PROGRESS','En cours'],['RESOLVED','Résolu'],['CLOSED','Clôturé'],['CANCELLED','Annulé']], entity || 'IN_PROGRESS')
       add('cancel_reason', 'Motif si annulation', '', true)
       break
+    case 'commercialFlags': {
+      const f = data.commercial.flags
+      select('agency_allocations', 'Allocations agences & commissions', status, f.agency_allocations ? 'yes' : 'no')
+      select('launch_eoi', 'File de lancement EOI', status, f.launch_eoi ? 'yes' : 'no')
+      select('public_showcase', 'Vitrine publique des lots', status, f.public_showcase ? 'yes' : 'no')
+      add('public_showcase_slug', 'Adresse publique vitrine (slug, ex. mon-programme)', f.public_showcase_slug || '', true)
+      select('whatsapp_drafts', 'Brouillons WhatsApp consentis', status, f.whatsapp_drafts ? 'yes' : 'no')
+      note = COMMERCIAL_NOTICE + ' Tout est fermé par défaut ; activer la vitrine exige un slug et ne publie aucun lot (opt-in par lot ensuite).'
+      break
+    }
+    case 'agencyCreate':
+      add('name', 'Nom de l’agence')
+      add('contact_name', 'Contact', '', true)
+      add('email', 'E-mail', '', true, 'email')
+      add('phone', 'Téléphone', '', true)
+      note = ALLOCATION_NOTICE
+      break
+    case 'agencyArchive':
+      note = 'L’agence archivée ne reçoit plus d’allocation ni d’attribution. Allocations et commissions existantes restent tracées.'
+      break
+    case 'allocationCreate':
+      select('agency_id', 'Agence', data.commercial.agencies.filter((a) => a.status === 'ACTIVE').map((a) => [a.id, a.name] as [string, string]))
+      if (!r) select('unit_id', 'Lot', data.units.map((u) => [u.id, u.lot_code] as [string, string]))
+      add('starts_at', 'Début', today(), true, 'date')
+      add('expires_at', 'Expiration', '', false, 'date')
+      add('body', 'Note', '', true, 'textarea')
+      note = ALLOCATION_NOTICE
+      break
+    case 'allocationCancel':
+      add('cancel_reason', 'Motif d’annulation')
+      break
+    case 'attributionCreate':
+      select('agency_id', 'Agence', data.commercial.agencies.filter((a) => a.status === 'ACTIVE').map((a) => [a.id, a.name] as [string, string]))
+      number('commission_rate_pct', 'Taux de commission (%) — figé ensuite')
+      note = 'Attribution unique par dossier : taux et base (prix convenu) figés à la création. Commission acquise seulement sur encaissé débloqué.'
+      break
+    case 'settlementCreate':
+      number('amount', 'Montant réglé (DH)')
+      date('paid_at', 'Date du règlement', today(), false)
+      add('reference', 'Référence (virement, pièce…)')
+      add('body', 'Note', '', true, 'textarea')
+      note = 'Règlement append-only, plafonné à la commission acquise sur encaissé débloqué. Aucune modification ni suppression ensuite.'
+      break
+    case 'campaignCreate':
+      add('name', 'Nom de la campagne')
+      select('project_id', 'Programme (facultatif)', [['', 'Tous / aucun'], ...projects])
+      add('body', 'Note', '', true, 'textarea')
+      note = EOI_NOTICE
+      break
+    case 'campaignTransition':
+      select('status', 'Nouveau statut', [['OPEN', 'Ouverte'], ['CLOSED', 'Clôturée'], ['CANCELLED', 'Annulée']], entity || 'OPEN')
+      break
+    case 'eoiCreate':
+      select('campaign_id', 'Campagne ouverte', data.commercial.campaigns.filter((c) => c.status === 'OPEN').map((c) => [c.id, c.name] as [string, string]), id)
+      add('full_name', 'Nom du prospect')
+      add('phone', 'Téléphone', '', true)
+      add('email', 'E-mail', '', true, 'email')
+      add('body', 'Note', '', true, 'textarea')
+      note = EOI_NOTICE + ' Téléphone ou e-mail requis (anti-doublon).'
+      break
+    case 'eoiTransition':
+      select('status', 'Nouveau statut', [['CONTACTED', 'Contacté'], ['WITHDRAWN', 'Retiré'], ['CLOSED', 'Clôturé']], entity || 'CONTACTED')
+      break
+    case 'showcaseUnit': {
+      const current = data.commercial.showcaseUnits.find((x) => x.unit_id === (r?.u.id || id))
+      select('is_published', 'Lot publié en vitrine', status, current?.is_published ? 'yes' : 'no')
+      select('publish_price', 'Prix publié aussi', status, current?.publish_price ? 'yes' : 'no')
+      add('public_label', 'Libellé public (facultatif)', current?.public_label || '', true)
+      note = SHOWCASE_NOTICE
+      break
+    }
+    case 'whatsappDraftCreate':
+      add('body', 'Texte du brouillon', '', false, 'textarea')
+      note = WHATSAPP_NOTICE + ' Consentement WHATSAPP accordé requis pour cet acquéreur.'
+      break
+    case 'whatsappDraftDiscard':
+      add('discard_reason', 'Motif d’abandon')
+      note = 'Le brouillon abandonné reste tracé, jamais envoyé.'
+      break
     case 'import':
       list.push(projectInput)
       note =
@@ -1148,10 +1245,14 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
         return
       }
       form.set('confirmation', report.confirmation)
+      if (!importKey.current) importKey.current = crypto.randomUUID()
+      form.set('idempotency_key', importKey.current)
       return run(async () => {
         try {
           await send('import', form)
         } catch (err) {
+          // La clé est conservée : une relance du même import confirmé est
+          // rejouée côté serveur sans doublon si la première a abouti.
           setReport(undefined)
           throw err
         }
@@ -1188,6 +1289,39 @@ export default function Dialogs({ dialog }: { dialog: Dialog }) {
       payload.row_version = Number(entity?.split(':')[1] || 1)
       if (!v.cancel_reason) delete payload.cancel_reason
     }
+    if (k === 'commercialFlags') {
+      for (const name of ['agency_allocations', 'launch_eoi', 'public_showcase', 'whatsapp_drafts'])
+        payload[name] = v[name] === 'yes'
+      if (!v.public_showcase_slug) payload.public_showcase_slug = null
+    }
+    if (k === 'agencyArchive') { payload.agency_id = id; payload.row_version = Number(entity || 1); delete payload.id }
+    if (k === 'allocationCreate') {
+      if (r) payload.unit_id = r.u.id
+      if (!v.starts_at) delete payload.starts_at
+      if (!v.body) delete payload.body
+      delete payload.id
+    }
+    if (k === 'allocationCancel') { payload.allocation_id = id; payload.row_version = Number(entity || 1); delete payload.id }
+    if (k === 'attributionCreate') { payload.deal_id = deal!.id; delete payload.id }
+    if (k === 'settlementCreate') { payload.attribution_id = id; if (!v.body) delete payload.body; delete payload.id }
+    if (k === 'campaignCreate') { if (!v.project_id) delete payload.project_id; if (!v.body) delete payload.body; delete payload.id }
+    if (k === 'campaignTransition') { payload.campaign_id = id; payload.row_version = Number(entity?.split(':')[1] || 1); delete payload.id }
+    if (k === 'eoiCreate') { for (const n of ['phone', 'email', 'body']) if (!v[n]) delete payload[n]; delete payload.id }
+    if (k === 'eoiTransition') { payload.eoi_id = id; payload.row_version = Number(entity?.split(':')[1] || 1); delete payload.id }
+    if (k === 'showcaseUnit') {
+      payload.unit_id = r?.u.id || id
+      payload.is_published = v.is_published === 'yes'
+      payload.publish_price = v.publish_price === 'yes'
+      if (!v.public_label) delete payload.public_label
+      delete payload.id
+    }
+    if (k === 'whatsappDraftCreate') {
+      payload.client_id = deal?.client_id || id
+      if (deal) payload.deal_id = deal.id
+      delete payload.id
+    }
+    if (k === 'whatsappDraftDiscard') { payload.draft_id = id; payload.row_version = Number(entity || 1); delete payload.id }
+    if (k === 'agencyCreate') { for (const n of ['contact_name', 'email', 'phone']) if (!v[n]) delete payload[n]; delete payload.id }
     if (id) payload.id = id
     if (k === 'field') {
       payload.sort_order = Number(v.sort_order)
