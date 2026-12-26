@@ -484,16 +484,41 @@ export const EXPORT_ENTITIES = [
   'cheques', 'unit_titles', 'title_events', 'document_templates',
   'generated_documents', 'portal_access', 'portal_requests',
   'privacy_consents', 'delivery_checklists', 'delivery_checklist_items',
-  'sav_cases', 'users',
+  'sav_cases', 'fiscal_years', 'users',
+  'agencies', 'agency_allocations', 'deal_agency_attributions',
+  'agency_commission_settlements', 'launch_campaigns', 'eoi_entries',
+  'showcase_units', 'whatsapp_drafts',
 ] as const
 
-// Jamais exportés, même si l'appelant les fournit : secrets, jetons,
-// chiffrés et empreintes d'authentification. L'empreinte SHA-256 d'un
-// document (sha256_hash) est conservée : c'est une preuve d'intégrité,
-// pas un secret. La CIN ne sort que masquée (cin_masked), jamais cin_last2.
+// Jamais exportés, même si l'appelant les fournit, à quelque profondeur que
+// ce soit (correctif audit 1.14.0 : purge récursive des objets imbriqués,
+// ex. details.before/after du journal, custom_data) : secrets, jetons,
+// chiffrés, identifiants d'accès/appareil (access_id, fingerprint,
+// google_sub) et empreintes d'authentification. Les empreintes SHA-256 de
+// documents/PV/clôture sont conservées : preuves d'intégrité, pas secrets.
+// La CIN ne sort que masquée (cin_masked), jamais cin_last2.
 const SENSITIVE_KEY =
-  /(password|passwd|secret|token|cipher|credential|private_key|totp|cin_last2|cin_iv|cin_tag|cin_key|payload_hash|_hash$)/i
-const isSensitiveKey = (key: string) => key !== 'sha256_hash' && key !== 'pv_sha256_hash' && SENSITIVE_KEY.test(key)
+  /(password|passwd|secret|token|cipher|credential|private_key|api[_-]?key|authorization|cookie|session|totp|cin_last2|cin_iv|cin_tag|cin_key|payload_hash|access_id|fingerprint|google_sub|challenge|public_key|contact_hash|cloudinary_public_id|cloudinary_asset_id|_hash$)/i
+const KEPT_HASH_KEYS = new Set(['sha256_hash', 'pv_sha256_hash', 'close_sha256_hash'])
+const isSensitiveKey = (key: string) => !KEPT_HASH_KEYS.has(key) && SENSITIVE_KEY.test(key)
+
+// Purge récursive : objets et tableaux imbriqués traversés, clés sensibles
+// retirées à chaque niveau et listées dans `excluded` pour le manifeste.
+export function sanitizeExportValue(value: unknown, excluded?: Set<string>): unknown {
+  if (Array.isArray(value)) return value.map((item) => sanitizeExportValue(item, excluded))
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    const clean: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (isSensitiveKey(key)) {
+        excluded?.add(key)
+        continue
+      }
+      clean[key] = sanitizeExportValue(item, excluded)
+    }
+    return clean
+  }
+  return value
+}
 
 export type ExportFile = { name: string; contentType: string; content: string }
 export type ExportManifest = {
@@ -539,7 +564,7 @@ export function entityCsv(
     }
   const lines = [
     columns.map(csvCell).join(';'),
-    ...rows.map((row) => columns.map((c) => csvCell(row[c])).join(';')),
+    ...rows.map((row) => columns.map((c) => csvCell(sanitizeExportValue(row[c], excluded))).join(';')),
   ]
   return { csv: '\uFEFF' + lines.join('\r\n') + '\r\n', columns }
 }

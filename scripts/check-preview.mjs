@@ -8,7 +8,11 @@ import assert from 'node:assert/strict'
 const html = await readFile('.local/visite/domaine.html', 'utf8')
 const script = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'))
 new Script(script)
-assert.equal(html.split('<nav>')[1].split('</nav>')[0].split('<button').length - 1, 6)
+// Navigation étiquetée depuis 1.13.0 (WCAG) : <nav aria-label="…">, plus
+// <nav> nu — l'ancien découpage littéral cassait le contrôle CI 1.13.0.
+const nav = html.match(/<nav(?:\s[^>]*)?>([\s\S]*?)<\/nav>/)
+assert.ok(nav, 'Navigation principale absente de la présentation')
+assert.equal(nav[1].split('<button').length - 1, 6)
 assert.equal(html.split('data:font/woff2').length - 1, 2)
 assert.doesNotMatch(html, /<script[^>]+src=|<link rel="stylesheet"|@gmail\.com|postgresql:\/\//i)
 assert.match(html, /Données fictives/)

@@ -76,7 +76,11 @@ export async function migrate() {
  grant select,insert on audit_logs to ${app};
  grant select,insert,update on idempotency_keys to ${app};
  grant select on stock_anomalies to ${app};
- grant select,insert,update on delivery_checklists,delivery_checklist_items,sav_cases to ${app};`)
+ grant select,insert,update on delivery_checklists,delivery_checklist_items,sav_cases to ${app};
+ grant select,insert,update on fiscal_years,passkey_credentials,passkey_challenges to ${app};
+ grant select,insert,update on agencies,agency_allocations,deal_agency_attributions,launch_campaigns,eoi_entries,showcase_units,whatsapp_drafts to ${app};
+ grant select,insert on agency_commission_settlements to ${app};
+ grant usage,select on sequence eoi_entries_queue_seq_seq to ${app};`)
     await c.query('commit')
   })
 }

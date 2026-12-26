@@ -26,7 +26,7 @@ export async function rehearse(dir: string, tenant: string, key: Buffer, output?
         const data = (await get(t)).toString()
         const cols = await c.query(
           `select string_agg(quote_ident(attname),',' order by attnum) as cols from pg_attribute
-      where attrelid=$1::regclass and attnum>0 and not attisdropped and attgenerated=''`,
+      where attrelid=$1::regclass and attnum>0 and not attisdropped and attgenerated='' and attidentity=''`,
           ['public.' + t],
         )
         const fields = cols.rows[0].cols
@@ -38,7 +38,23 @@ export async function rehearse(dir: string, tenant: string, key: Buffer, output?
         )
         await c.query(`alter table public.${t} enable trigger user`)
         const lines = await readRows(c, t, tenant)
-        if (result.rowCount !== m.counts[t] || '[' + lines.join(',') + ']' !== data)
+        // queue_seq (identité EOI) est régénéré : comparer sans lui, l'ordre
+        // des lignes porte le rang de file.
+        const normalize = (rows: string[]) =>
+          t === 'eoi_entries'
+            ? JSON.stringify(
+                rows.map((line) => {
+                  const row = JSON.parse(line)
+                  delete row.queue_seq
+                  return row
+                }),
+              )
+            : '[' + rows.join(',') + ']'
+        const expected =
+          t === 'eoi_entries'
+            ? normalize(JSON.parse(data).map((row: unknown) => JSON.stringify(row)))
+            : data
+        if (result.rowCount !== m.counts[t] || normalize(lines) !== expected)
           throw Error('Écart de restauration')
         if (extracted)
           await writeFile(join(extracted, t + '.json'), data, { mode: 0o600, flag: 'wx', flush: true })

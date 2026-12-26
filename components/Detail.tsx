@@ -20,6 +20,7 @@ import { documentKindLabel, documentLanguageLabel } from '../lib/bilingual'
 import { PRIVACY_NOTICE, consentPurposeLabel } from '../lib/privacy'
 import { ESCROW_NOTICE, RESILIATION_NOTICE } from '../lib/cancellation'
 import { DELIVERY_NOTICE, checklistItemStatusLabel, checklistStatusLabel, deliveryKindLabel, savPriorityLabel, savStatusLabel } from '../lib/delivery'
+import { ALLOCATION_NOTICE, SHOWCASE_NOTICE, WHATSAPP_NOTICE, whatsappDraftStatusLabel } from '../lib/commercial'
 export function Pair({ title, value }: { title: string; value?: string | number | null }) {
   return (
     <div className="pair">
@@ -209,6 +210,104 @@ function DeliverySection({ row: r }: { row: Row }) {
           )}
         </div>
       ))}
+    </section>
+  )
+}
+
+function CommercialSection({ row: r }: { row: Row }) {
+  const { data, open, role, preview } = useApp()
+  const flags = data.commercial.flags
+  const allocations = data.commercial.allocations.filter((a) => a.unit_id === r.u.id)
+  const showcase = data.commercial.showcaseUnits.find((x) => x.unit_id === r.u.id)
+  const attribution = r.d
+    ? data.commercial.attributions.find((a) => a.deal_id === r.d!.id)
+    : undefined
+  const drafts = r.d
+    ? data.commercial.whatsappDrafts.filter((x) => x.deal_id === r.d!.id || x.client_id === r.d!.client_id)
+    : []
+  const writable = !preview && can(role, 'COMMERCIAL', 'DAF')
+  if (!flags.agency_allocations && !flags.public_showcase && !flags.whatsapp_drafts && !allocations.length && !attribution)
+    return null
+  return (
+    <section>
+      <h3>Extension commerciale P3</h3>
+      {flags.agency_allocations && (
+        <>
+          <p className="notice">{ALLOCATION_NOTICE}</p>
+          {allocations.map((allocation) => (
+            <div className="listline" key={allocation.id}>
+              <div>
+                <strong>{data.commercial.agencies.find((a) => a.id === allocation.agency_id)?.name || 'Agence'}</strong>
+                <small>Allocation {allocation.derived.label.toLowerCase()} · {dateFR(allocation.starts_at)} → {dateFR(allocation.expires_at)} · non bloquante</small>
+              </div>
+            </div>
+          ))}
+          {!allocations.length && <p className="empty">Aucune allocation agence sur ce lot.</p>}
+          {writable && (
+            <div className="actions">
+              <button className="btn" onClick={() => open('allocationCreate', r)}>Allouer à une agence</button>
+              {r.d && !attribution && can(role, 'DAF') && (
+                <button className="btn primary" onClick={() => open('attributionCreate', r)}>Attribuer le dossier</button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {attribution && (
+        <div>
+          <Pair title="Agence attribuée" value={data.commercial.agencies.find((a) => a.id === attribution.agency_id)?.name} />
+          <Pair title="Taux figé" value={attribution.commission_rate_pct + ' %'} />
+          <Pair title="Base figée (prix convenu)" value={money(attribution.commission_base_amount)} />
+          <Pair title="Encaissé débloqué" value={money(attribution.commission.released)} />
+          <Pair title="Commission acquise" value={money(attribution.commission.earned)} />
+          <Pair title="Déjà réglé (append-only)" value={money(attribution.commission.settled)} />
+          <Pair title="Reste réglable" value={money(attribution.commission.remaining)} />
+          {!preview && can(role, 'DAF', 'COMPTABLE') && attribution.commission.remaining_cents > 0 && (
+            <div className="actions">
+              <button className="btn primary" onClick={() => open('settlementCreate', r, attribution.id)}>Régler la commission</button>
+            </div>
+          )}
+          {data.commercial.settlements.filter((x) => x.attribution_id === attribution.id).map((settlement) => (
+            <div className="listline" key={settlement.id}>
+              <strong>{money(settlement.amount)} · {settlement.reference}</strong>
+              <small>{dateFR(settlement.paid_at)} · append-only</small>
+            </div>
+          ))}
+        </div>
+      )}
+      {flags.public_showcase && (
+        <>
+          <p className="notice">{SHOWCASE_NOTICE}</p>
+          <Pair title="Vitrine du lot" value={showcase?.is_published ? 'Publié' + (showcase.publish_price ? ' · prix publié' : ' · prix masqué') : 'Non publié'} />
+          {writable && (
+            <div className="actions">
+              <button className="btn" onClick={() => open('showcaseUnit', r)}>Publication vitrine</button>
+            </div>
+          )}
+        </>
+      )}
+      {flags.whatsapp_drafts && r.d && (
+        <>
+          <p className="notice">{WHATSAPP_NOTICE}</p>
+          {drafts.map((draft) => (
+            <div className="listline" key={draft.id}>
+              <div>
+                <strong>{whatsappDraftStatusLabel[draft.status as keyof typeof whatsappDraftStatusLabel]}</strong>
+                <small>{draft.body}</small>
+              </div>
+              {!preview && draft.status === 'DRAFT' && (
+                <button className="btn" onClick={() => open('whatsappDraftDiscard', r, draft.id, String(draft.row_version))}>Abandonner</button>
+              )}
+            </div>
+          ))}
+          {!preview && can(role, 'COMMERCIAL', 'JURIDIQUE', 'DAF') && (
+            <div className="actions">
+              <button className="btn" onClick={() => open('recordConsent', r, r.d!.client_id, 'WHATSAPP')}>Consentement WHATSAPP</button>
+              <button className="btn primary" onClick={() => open('whatsappDraftCreate', r)}>Préparer un brouillon</button>
+            </div>
+          )}
+        </>
+      )}
     </section>
   )
 }
@@ -649,6 +748,7 @@ export default function Detail({ row: r }: { row: Row }) {
           </div>
           <TitleSection row={r} />
           <SalesSection row={r} />
+          <CommercialSection row={r} />
           <ComplianceSection row={r} />
           {extras('units', u)}
           {linked.length > 0 && (
@@ -972,6 +1072,7 @@ export default function Detail({ row: r }: { row: Row }) {
             </section>
           )}
           <DeliverySection row={r} />
+          <CommercialSection row={r} />
           <VefaSection row={r} />
           <TitleSection row={r} />
           <BuyerSection row={r} />

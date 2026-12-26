@@ -35,12 +35,12 @@
   --surface-muted: #faf8f2;
   --surface-hover: #f2f6f1;
   --pale: #e6f0e9;
-  --focus: #b18c38;
+  --focus: #7a5c14;
   --danger: #b33540;
   --danger-soft: #feeae9;
   --success: #03715e;
   --success-soft: #dff5ee;
-  --warning: #a6610e;
+  --warning: #8a4f08;
   --warning-soft: #fff2db;
   --info: #3462b2;
   --info-soft: #eaf1ff;
@@ -163,7 +163,7 @@ select {
 }
 select {
   appearance: none;
-  padding-right: 2.1rem;
+  padding-inline-end: 2.1rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' stroke='%23546a7a' fill='none' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-position: right 0.65rem center;
   background-repeat: no-repeat;
@@ -179,7 +179,7 @@ input::file-selector-button {
   background: var(--success-soft);
   padding: 6px 12px;
   border-radius: 6px;
-  margin-right: 10px;
+  margin-inline-end: 10px;
   cursor: pointer;
 }
 input::placeholder {
@@ -196,7 +196,7 @@ input::placeholder {
   background: var(--surface);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   z-index: 20;
   padding: 0 16px;
   overflow: auto;
@@ -350,7 +350,7 @@ nav button:not(.active):hover,
   vertical-align: middle;
 }
 nav .counter {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sidefoot {
   margin-top: auto;
@@ -387,7 +387,7 @@ nav .counter {
   border-radius: 50%;
 }
 .main {
-  margin-left: var(--side);
+  margin-inline-start: var(--side);
 }
 header {
   height: 68px;
@@ -410,9 +410,9 @@ header {
 }
 .topDate {
   font-size: 0.86rem;
-  border-right: 1px solid var(--line);
-  padding-right: 20px;
-  margin-right: 6px;
+  border-inline-end: 1px solid var(--line);
+  padding-inline-end: 20px;
+  margin-inline-end: 6px;
 }
 .topDate::first-letter {
   text-transform: uppercase;
@@ -479,7 +479,7 @@ header {
   pointer-events: none;
 }
 .project select {
-  padding-left: 39px;
+  padding-inline-start: 39px;
   height: 42px;
   width: 183px;
 }
@@ -609,7 +609,7 @@ dialog {
   height: 32px;
   max-width: 73px;
   flex: 1;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .minichart i {
   min-height: 3px;
@@ -627,7 +627,7 @@ dialog {
   gap: 10px;
 }
 .panelTop .counter {
-  margin-left: 5px;
+  margin-inline-start: 5px;
 }
 .stockSummary {
   display: flex;
@@ -681,11 +681,11 @@ dialog {
   border-radius: 3px;
 }
 .legend b {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--dark);
 }
 .legend small {
-  text-align: right;
+  text-align: end;
   width: 60px;
 }
 .byProject {
@@ -704,7 +704,7 @@ dialog {
   font-size: 0.85rem;
 }
 .byProject b {
-  text-align: right;
+  text-align: end;
   font-size: 0.85rem;
 }
 .bar {
@@ -807,7 +807,7 @@ dialog {
   overflow-wrap: anywhere;
 }
 .listline > .badge {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .moneybox {
   gap: 15px;
@@ -828,7 +828,7 @@ dialog {
   margin-top: 3px;
 }
 .moneybox > svg {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .moneygrid:not(.short) .moneybox {
   display: block;
@@ -873,7 +873,7 @@ dialog {
 }
 .search input:not([type='checkbox']) {
   width: 100%;
-  padding-left: 37px;
+  padding-inline-start: 37px;
 }
 .scrolltable {
   overflow: auto;
@@ -886,7 +886,7 @@ table {
 }
 thead {
   background: var(--surface-muted);
-  text-align: left;
+  text-align: start;
   color: var(--text-secondary);
 }
 th,
@@ -896,7 +896,7 @@ td {
 }
 th:first-child,
 td:first-child {
-  padding-left: 21px;
+  padding-inline-start: 21px;
 }
 th {
   padding-block: 12px;
@@ -1111,7 +1111,7 @@ body:has(dialog[open]) {
 .pair b {
   overflow-wrap: anywhere;
   max-width: 65%;
-  text-align: right;
+  text-align: end;
 }
 .doc {
   background: var(--success-soft);
@@ -1433,8 +1433,8 @@ body:has(dialog[open]) {
   }
   .project select {
     font-size: 0.84rem;
-    padding-left: 33px;
-    padding-right: 24px;
+    padding-inline-start: 33px;
+    padding-inline-end: 24px;
     background-position: right 5px center;
   }
   .project svg {
@@ -1489,8 +1489,8 @@ body:has(dialog[open]) {
   .chips {
     flex-wrap: nowrap;
     overflow: auto;
-    margin-right: -14px;
-    padding-right: 14px;
+    margin-inline-end: -14px;
+    padding-inline-end: 14px;
     padding-bottom: 5px;
   }
   .chips button {
@@ -1544,7 +1544,7 @@ body:has(dialog[open]) {
     display: none;
   }
   .counter {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .panelTop h2 {
     font-size: 0.96rem;
@@ -1656,7 +1656,7 @@ nav button.active svg { color: var(--gold-light) }
 .sidebar .company { margin-top: 21px }
 .sidebar .companyIcon, .profile .avatar { color: var(--accent-text) }
 .profile .avatar { background: var(--gold-soft) }
-.sidebar .previewInfo { border-left: 3px solid var(--gold) }
+.sidebar .previewInfo { border-inline-start: 3px solid var(--gold) }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover) }
 .login .panel {
   max-width: 448px;
@@ -1703,7 +1703,7 @@ nav button.active svg { color: var(--gold-light) }
 }
 .previewNote strong {color:#ffe7a9}
 @media (min-width:931px) {
-  .previewNote {margin-left:var(--side)}
+  .previewNote {margin-inline-start:var(--side)}
 }
 @media(max-width: 420px) {
   .shell .crumb .brand { white-space:nowrap; flex-shrink:1 }
@@ -1717,7 +1717,7 @@ nav button.active svg { color: var(--gold-light) }
 .portal .panel { padding: 18px; display: grid; gap: 10px; }
 .portalPhoto { max-width: 100%; border-radius: 12px; margin-top: 8px; }
 .documentBody { white-space: pre-wrap; font: inherit; margin: 10px 0; overflow-wrap: anywhere; }
-[dir="rtl"] .pair, [dir="rtl"] .listline { text-align: right; }
+[dir="rtl"] .pair, [dir="rtl"] .listline { text-align: end; }
 
 /* Lot B : « nd » explicite, recherche globale Ctrl+K, thème sombre.
    Le sombre ne redéfinit que les tokens : surfaces/textes/bordures/sémantique
@@ -1893,3 +1893,10 @@ kbd {
   --shadow: 0 2px 4px #00000055;
   --shadow-lg: 0 24px 80px #00000088;
 }
+
+.skipLink{position:absolute;inset-inline-start:1rem;top:-4rem;z-index:100;background:var(--surface);color:var(--dark);padding:.7rem 1rem;border:2px solid var(--focus)}
+.skipLink:focus{top:1rem}
+.iconbtn{min-width:40px;min-height:40px}
+[dir="rtl"] .pair,[dir="rtl"] .listline{text-align:start}
+[dir="rtl"] select{background-position:left .7rem center}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}

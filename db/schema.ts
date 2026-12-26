@@ -214,6 +214,13 @@ export const businessSettings = pgTable('business_settings', {
     .$type<{ key: string; label: string; required: boolean }[]>()
     .notNull()
     .default([]),
+  // Extension commerciale P3 (migration 016) : quatre drapeaux société
+  // fermés par défaut + slug public de vitrine choisi par la société.
+  agency_allocations: boolean().notNull().default(false),
+  launch_eoi: boolean().notNull().default(false),
+  public_showcase: boolean().notNull().default(false),
+  whatsapp_drafts: boolean().notNull().default(false),
+  public_showcase_slug: text(),
   updated_at: creation(),
   updated_by: uuid(),
 })
@@ -602,4 +609,82 @@ export const savCases = pgTable('sav_cases', {
   created_at: creation(),
   updated_at: creation(),
   row_version: rowVersion(),
+})
+
+
+// Exercice souple + socle passkeys (migration 015, drapeau fermé).
+export const fiscalYears = pgTable('fiscal_years', {
+  ...base(), label: t(), starts_at: date().notNull(), ends_at: date().notNull(),
+  status: t().default('OPEN'), close_reference: text(), close_sha256_hash: text(),
+  totals: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  closed_at: time(), closed_by: uuid(), reopened_at: time(), reopen_reason: text(),
+  created_by: uuid(), created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const passkeyCredentials = pgTable('passkey_credentials', {
+  ...base(), user_id: u(), credential_id: t(), public_key: t(),
+  sign_count: integer().notNull().default(0),
+  transports: jsonb().$type<string[]>().notNull().default([]),
+  label: text(), last_used_at: time(), revoked_at: time(),
+  created_at: creation(), updated_at: creation(),
+})
+export const passkeyChallenges = pgTable('passkey_challenges', {
+  ...base(), user_id: uuid(), purpose: t(), challenge_hash: t(),
+  expires_at: time().notNull(), used_at: time(), created_at: creation(),
+})
+
+// Extension commerciale P3 (migration 016) : allocations agences non
+// bloquantes, attribution unique par dossier (taux/base figés, commission
+// sur encaissé débloqué seulement), règlements append-only plafonnés, file
+// EOI horodatée anti-doublon sans acompte ni droit, vitrine opt-in
+// société+lot (prix opt-in), brouillons WhatsApp consentis sans envoi
+// (provider/sent_at nuls). RLS forcée, audit et row_version en base.
+export const agencies = pgTable('agencies', {
+  ...base(), name: t(), contact_name: text(), email: text(), phone: text(),
+  status: t().default('ACTIVE'), archived_at: time(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const agencyAllocations = pgTable('agency_allocations', {
+  ...base(), agency_id: u(), unit_id: u(), status: t().default('ACTIVE'),
+  starts_at: date().notNull(), expires_at: date().notNull(),
+  cancelled_at: time(), cancel_reason: text(), body: text(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const dealAgencyAttributions = pgTable('deal_agency_attributions', {
+  ...base(), deal_id: u(), agency_id: u(), allocation_id: uuid(),
+  commission_rate_pct: numeric({ precision: 5, scale: 2 }).notNull(),
+  commission_base_kind: t().default('RELEASED_RECEIPTS'),
+  commission_base_amount: money(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const agencyCommissionSettlements = pgTable('agency_commission_settlements', {
+  ...base(), attribution_id: u(), agency_id: u(), amount: money(),
+  paid_at: date().notNull(), reference: t(), body: text(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const launchCampaigns = pgTable('launch_campaigns', {
+  ...base(), project_id: uuid(), name: t(), status: t().default('DRAFT'),
+  opens_at: time(), closes_at: time(), body: text(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const eoiEntries = pgTable('eoi_entries', {
+  ...base(), campaign_id: u(), client_id: uuid(), unit_id: uuid(),
+  full_name: t(), phone: text(), email: text(), contact_hash: t(),
+  status: t().default('QUEUED'), queued_at: creation(),
+  queue_seq: bigint({ mode: 'number' }).generatedAlwaysAsIdentity(),
+  decided_at: time(), body: text(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const showcaseUnits = pgTable('showcase_units', {
+  ...base(), unit_id: u(),
+  is_published: boolean().notNull().default(false),
+  publish_price: boolean().notNull().default(false),
+  public_label: text(), published_at: time(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
+})
+export const whatsappDrafts = pgTable('whatsapp_drafts', {
+  ...base(), client_id: u(), deal_id: uuid(), recipient_phone: t(), body: t(),
+  status: t().default('DRAFT'), consent_purpose: t().default('WHATSAPP'),
+  consent_recorded_at: time().notNull(), provider: text(), sent_at: time(),
+  discarded_at: time(), discard_reason: text(), created_by: uuid(),
+  created_at: creation(), updated_at: creation(), row_version: rowVersion(),
 })

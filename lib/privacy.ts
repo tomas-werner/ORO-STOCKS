@@ -10,7 +10,7 @@
 export const PRIVACY_NOTICE =
   'Loi 09-08 : la CIN est chiffrée au repos et masquée à l’écran ; sa révélation est réservée aux rôles ADMIN, DAF et JURIDIQUE et journalisée. Les consentements sont horodatés par finalité, l’export et l’anonymisation sont tracés au journal d’accès.'
 
-export const CONSENT_PURPOSES = ['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING'] as const
+export const CONSENT_PURPOSES = ['SALE_MANAGEMENT', 'PORTAL', 'DOCUMENT_SHARING', 'MARKETING', 'WHATSAPP'] as const
 
 export const consentPurposeLabel = (purpose: string, language: string = 'FR') => {
   const fr: Record<string, string> = {
@@ -18,12 +18,14 @@ export const consentPurposeLabel = (purpose: string, language: string = 'FR') =>
     PORTAL: 'Portail acquéreur (avancement, échéances, documents)',
     DOCUMENT_SHARING: 'Partage de documents générés au portail',
     MARKETING: 'Informations commerciales',
+    WHATSAPP: 'Messages WhatsApp (brouillons préparés, aucun envoi automatique)',
   }
   const ar: Record<string, string> = {
     SALE_MANAGEMENT: 'تدبير البيع والملف لدى الموثق',
     PORTAL: 'فضاء المقتني (تقدم الأشغال، الاستحقاقات، الوثائق)',
     DOCUMENT_SHARING: 'مشاركة الوثائق في فضاء المقتني',
     MARKETING: 'معلومات تجارية',
+    WHATSAPP: 'رسائل واتساب (مسودات محضرة، دون إرسال تلقائي)',
   }
   return (language === 'AR' ? ar : fr)[purpose] || purpose
 }

@@ -31,12 +31,16 @@ Priorité : P1 avant P2 avant P3. Rien ci-dessous n'est livré sauf mention.
 - [ ] Livraison/SAV léger, PV SHA-256.
 - [ ] Onboarding société autonome de bout en bout.
 
-## P3 — 1.12.0 extension commerciale
+## P3 — 1.14.0 extension commerciale (implémenté sur branche, CI à confirmer)
 
-- [ ] Allocations agences avec expiration, commission sur encaissé.
-- [ ] File de lancement EOI horodatée.
-- [ ] WhatsApp consenti opt-in prouvé, templates Meta, coût assumé.
-- [ ] Vitrine lots publique (champs publiés seulement).
+- [x] Allocations agences non bloquantes avec expiration, commission sur
+      encaissé débloqué seulement, attribution unique taux/base figés,
+      règlements append-only plafonnés.
+- [x] File de lancement EOI horodatée, anti-doublon, sans acompte ni droit.
+- [x] WhatsApp consenti (finalité WHATSAPP) en brouillons internes : aucun
+      envoi, aucun wa.me. Templates Meta / envoi réel : hors périmètre,
+      décision explicite ultérieure.
+- [x] Vitrine lots publique opt-in société+lot, prix opt-in, liste blanche.
 - [ ] Portail acquéreur enrichi, publication sélective.
 
 ## Dette / écarts connus

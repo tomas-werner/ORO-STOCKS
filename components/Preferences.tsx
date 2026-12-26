@@ -20,6 +20,20 @@ import {
   savStatusLabel,
 } from '../lib/delivery'
 import { eventText } from './Home'
+import { FISCAL_NOTICE, fiscalStatusLabel } from '../lib/fiscal'
+import { PASSKEY_NOTICE } from '../lib/passkeys'
+import {
+  ALLOCATION_NOTICE,
+  COMMERCIAL_NOTICE,
+  EOI_NOTICE,
+  SHOWCASE_NOTICE,
+  WHATSAPP_NOTICE,
+  agencyStatusLabel,
+  campaignStatusLabel,
+  commercialFlagLabel,
+  eoiStatusLabel,
+  whatsappDraftStatusLabel,
+} from '../lib/commercial'
 const names = {
   project: 'Projets',
   notary: 'Notaires',
@@ -33,6 +47,7 @@ const names = {
   titles: 'Suivi TF & mainlevées',
   documents: 'Documents FR/AR',
   delivery: 'Livraison & SAV',
+  commercial: 'Extension commerciale P3',
   portal: 'Portail & SAV',
   privacy: 'Loi 09-08',
   integrations: 'Connexions',
@@ -807,6 +822,123 @@ export default function Preferences() {
               </div>
             </section>
           </>
+        ) : tab === 'commercial' ? (
+          <>
+            <p>{COMMERCIAL_NOTICE}</p>
+            <section>
+              <h3>Drapeaux société (fermés par défaut)</h3>
+              {(Object.keys(commercialFlagLabel) as (keyof typeof commercialFlagLabel)[]).map((flag) => (
+                <div className="listline" key={flag}>
+                  <strong>{commercialFlagLabel[flag]}</strong>
+                  <span className="badge">{data.commercial.flags[flag] ? 'Activé' : 'Fermé'}</span>
+                </div>
+              ))}
+              <div className="listline">
+                <strong>Adresse publique vitrine</strong>
+                <span>{data.commercial.flags.public_showcase_slug ? '/vitrine/' + data.commercial.flags.public_showcase_slug : 'nd'}</span>
+              </div>
+              {!preview && can(data.user.role, 'DAF') && (
+                <button className="btn primary" onClick={() => open('commercialFlags')}>Modifier les drapeaux</button>
+              )}
+            </section>
+            <section>
+              <h3>Agences & allocations non bloquantes</h3>
+              <p className="notice">{ALLOCATION_NOTICE}</p>
+              {data.commercial.agencies.map((agency) => (
+                <div className="listline" key={agency.id}>
+                  <div>
+                    <strong>{agency.name}</strong>
+                    <small>{agencyStatusLabel[agency.status as keyof typeof agencyStatusLabel]}{agency.contact_name ? ' · ' + agency.contact_name : ''}</small>
+                  </div>
+                  {!preview && data.commercial.flags.agency_allocations && agency.status === 'ACTIVE' && (
+                    <button className="btn" onClick={() => open('agencyArchive', undefined, agency.id, String(agency.row_version))}>Archiver</button>
+                  )}
+                </div>
+              ))}
+              {!data.commercial.agencies.length && <p className="empty">Aucune agence.</p>}
+              {data.commercial.allocations.slice(0, 50).map((allocation) => (
+                <div className="listline" key={allocation.id}>
+                  <div>
+                    <strong>{data.commercial.agencies.find((a) => a.id === allocation.agency_id)?.name || 'Agence'} · lot {data.units.find((u) => u.id === allocation.unit_id)?.lot_code || 'nd'}</strong>
+                    <small>{allocation.derived.label} · {dateFR(allocation.starts_at)} → {dateFR(allocation.expires_at)} · non bloquante</small>
+                  </div>
+                  {!preview && allocation.status === 'ACTIVE' && (
+                    <button className="btn" onClick={() => open('allocationCancel', undefined, allocation.id, String(allocation.row_version))}>Annuler</button>
+                  )}
+                </div>
+              ))}
+              {!preview && data.commercial.flags.agency_allocations && (
+                <div className="actions">
+                  <button className="btn primary" onClick={() => open('agencyCreate')}>Nouvelle agence</button>
+                  <button className="btn" onClick={() => open('allocationCreate')}>Allouer un lot</button>
+                </div>
+              )}
+            </section>
+            <section>
+              <h3>File de lancement EOI</h3>
+              <p className="notice">{EOI_NOTICE}</p>
+              {data.commercial.campaigns.map((campaign) => (
+                <div key={campaign.id}>
+                  <div className="listline">
+                    <div>
+                      <strong>{campaign.name}</strong>
+                      <small>{campaignStatusLabel[campaign.status as keyof typeof campaignStatusLabel]} · {data.commercial.eoiEntries.filter((e) => e.campaign_id === campaign.id && e.rank).length} en file</small>
+                    </div>
+                    {!preview && data.commercial.flags.launch_eoi && ['DRAFT', 'OPEN'].includes(campaign.status) && (
+                      <button className="btn" onClick={() => open('campaignTransition', undefined, campaign.id, (campaign.status === 'DRAFT' ? 'OPEN' : 'CLOSED') + ':' + campaign.row_version)}>
+                        {campaign.status === 'DRAFT' ? 'Ouvrir' : 'Clôturer'}
+                      </button>
+                    )}
+                  </div>
+                  {data.commercial.eoiEntries.filter((e) => e.campaign_id === campaign.id).slice(0, 50).map((entry) => (
+                    <div className="listline" key={entry.id}>
+                      <div>
+                        <strong>{entry.rank ? '#' + entry.rank + ' · ' : ''}{entry.full_name}</strong>
+                        <small>{eoiStatusLabel[entry.status as keyof typeof eoiStatusLabel]} · {new Date(entry.queued_at).toLocaleString('fr-FR')} · sans acompte ni droit</small>
+                      </div>
+                      {!preview && ['QUEUED', 'CONTACTED'].includes(entry.status) && (
+                        <button className="btn" onClick={() => open('eoiTransition', undefined, entry.id, (entry.status === 'QUEUED' ? 'CONTACTED' : 'CLOSED') + ':' + entry.row_version)}>Transition</button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {!data.commercial.campaigns.length && <p className="empty">Aucune campagne EOI.</p>}
+              {!preview && data.commercial.flags.launch_eoi && (
+                <div className="actions">
+                  <button className="btn primary" onClick={() => open('campaignCreate')}>Nouvelle campagne</button>
+                  <button className="btn" onClick={() => open('eoiCreate')}>Inscrire en file</button>
+                </div>
+              )}
+            </section>
+            <section>
+              <h3>Vitrine publique</h3>
+              <p className="notice">{SHOWCASE_NOTICE}</p>
+              {data.commercial.showcaseUnits.map((row) => (
+                <div className="listline" key={row.id}>
+                  <strong>Lot {data.units.find((u) => u.id === row.unit_id)?.lot_code || 'nd'}</strong>
+                  <span>{row.is_published ? 'Publié' : 'Non publié'} · prix {row.publish_price ? 'publié' : 'masqué'}</span>
+                </div>
+              ))}
+              {!data.commercial.showcaseUnits.length && <p className="empty">Aucun lot publié : publiez depuis la fiche de chaque lot.</p>}
+            </section>
+            <section>
+              <h3>Brouillons WhatsApp consentis</h3>
+              <p className="notice">{WHATSAPP_NOTICE}</p>
+              {data.commercial.whatsappDrafts.slice(0, 50).map((draft) => (
+                <div className="listline" key={draft.id}>
+                  <div>
+                    <strong>{data.clients.find((c) => c.id === draft.client_id)?.name || 'Acquéreur'}</strong>
+                    <small>{whatsappDraftStatusLabel[draft.status as keyof typeof whatsappDraftStatusLabel]} · jamais envoyé · {draft.body}</small>
+                  </div>
+                  {!preview && draft.status === 'DRAFT' && (
+                    <button className="btn" onClick={() => open('whatsappDraftDiscard', undefined, draft.id, String(draft.row_version))}>Abandonner</button>
+                  )}
+                </div>
+              ))}
+              {!data.commercial.whatsappDrafts.length && <p className="empty">Aucun brouillon : préparez-en depuis la fiche dossier, consentement WHATSAPP accordé requis.</p>}
+            </section>
+          </>
         ) : tab === 'portal' ? (
           <>
             <p>
@@ -1034,6 +1166,33 @@ export default function Preferences() {
             <p>{ACCOUNTING_NOTICE}</p>
             <p className="notice">Journaux par période : ventes, encaissements, TVA sur encaissements, séquestres (entrées et déblocages). Libellé société : « {data.settings.accounting_export_label} » (Paramètres → Règles de vente). Export journalisé, rôles DAF/COMPTABLE/ADMIN.</p>
             <section>
+              <h3>Exercices (souple)</h3>
+              <p className="notice">{FISCAL_NOTICE}</p>
+              <p className="notice">{PASSKEY_NOTICE}</p>
+              {data.fiscalYears.length === 0 && <p className="empty">Aucun exercice : comportement historique, export par période libre.</p>}
+              {data.fiscalYears.map((y) => (
+                <div className="listline" key={y.id}>
+                  <strong>{y.label} · {dateFR(y.starts_at)} → {dateFR(y.ends_at)}</strong>
+                  <span>{fiscalStatusLabel[y.status as 'OPEN' | 'CLOSED'] || y.status}{y.close_reference ? ' · ' + y.close_reference : ''}{y.close_sha256_hash ? ' · SHA-256 ' + y.close_sha256_hash.slice(0, 12) + '…' : ''}</span>
+                  {!preview && can(data.user.role, 'DAF', 'COMPTABLE') && y.status === 'OPEN' && (
+                    <button className="btn" onClick={() => save({ action: 'fiscalYearClose', id: y.id, row_version: y.row_version }, 'Exercice clôturé en référence')}>Clôturer en référence</button>
+                  )}
+                  {!preview && can(data.user.role, 'DAF') && y.status === 'CLOSED' && (
+                    <button className="btn" onClick={() => { const reason = prompt('Motif de réouverture'); if (reason) save({ action: 'fiscalYearReopen', id: y.id, row_version: y.row_version, reason }, 'Exercice rouvert') }}>Rouvrir</button>
+                  )}
+                </div>
+              ))}
+              {!preview && can(data.user.role, 'DAF', 'COMPTABLE') && (
+                <form onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget);
+                  await save({ action: 'fiscalYearCreate', label: f.get('label'), starts_at: f.get('starts_at'), ends_at: f.get('ends_at') }, 'Exercice créé'); e.currentTarget.reset() }}>
+                  <label className="control"><span>Libellé</span><input name="label" required maxLength={80} placeholder="2026" /></label>
+                  <label className="control"><span>Début</span><input type="date" name="starts_at" required /></label>
+                  <label className="control"><span>Fin</span><input type="date" name="ends_at" required /></label>
+                  <button className="btn primary" type="submit">Créer l’exercice</button>
+                </form>
+              )}
+            </section>
+            <section>
               <h3>Export complet anti-lock-in</h3>
               <p className="notice">Manifeste JSON + un CSV par entité de votre société, dans un ZIP lisible sans ORO-STOCKS. Secrets, jetons et CIN en clair exclus ; export journalisé, rôles DAF/ADMIN.</p>
               {!preview && can(data.user.role, 'DAF') && (
@@ -1052,13 +1211,17 @@ export default function Preferences() {
                 const f = new FormData(e.currentTarget)
                 const format = String(f.get('format'))
                 try {
-                  const blob = await (await send('export', { kind: 'accounting', from: f.get('from'), to: f.get('to'), format, journals: f.getAll('journals') })).blob()
+                  const blob = await (await send('export', { kind: 'accounting', from: f.get('from'), to: f.get('to'), format, journals: f.getAll('journals'), fiscal_year_id: f.get('fiscal_year_id') || null })).blob()
                   downloadBlob(blob, 'ORO-STOCKS-comptabilite.' + format)
                   notify('Export comptable généré et journalisé')
                 } catch (err) { notify((err as Error).message, true) }
               }}>
                 <label className="control"><span>Début de période</span><input type="date" name="from" required defaultValue={data.day.slice(0, 8) + '01'} /></label>
                 <label className="control"><span>Fin de période</span><input type="date" name="to" required defaultValue={data.day} /></label>
+                <label className="control"><span>Exercice (optionnel, remplace la période)</span>
+                  <select name="fiscal_year_id" defaultValue=""><option value="">Période libre ci-dessus</option>
+                    {data.fiscalYears.map((y) => <option key={y.id} value={y.id}>{y.label} ({y.starts_at} → {y.ends_at})</option>)}
+                  </select></label>
                 <label className="control"><span>Format</span><select name="format" defaultValue="xlsx"><option value="xlsx">XLSX (une feuille par journal + notice)</option><option value="csv">CSV</option></select></label>
                 {['VENTES','ENCAISSEMENTS','TVA','SEQUESTRES'].map((j) => (
                   <label className="control" key={j}><span>{j}</span><input type="checkbox" name="journals" value={j} defaultChecked /></label>

@@ -3,6 +3,51 @@
 Format inspiré de Keep a Changelog. Dates : livraison dans `main` quand
 connue, sinon lot. Le détail fonctionnel par lot est dans `docs/README.md`.
 
+## [1.14.0] — P3 extension commerciale + correctifs audit (2026-12-26)
+
+- Quatre drapeaux société fermés par défaut (migration 016) : allocations
+  agences, file EOI, vitrine publique, brouillons WhatsApp. Activation
+  explicite par société, sous sa responsabilité, sans validation externe.
+- Allocations agences non bloquantes (expiration dérivée, aucune exclusivité,
+  aucun effet sur le lot), attribution unique par dossier à taux/base figés,
+  commission acquise seulement sur encaissé débloqué (`payments.is_released`,
+  jamais chèque portefeuille ni séquestre non débloqué), règlements
+  append-only plafonnés à l'acquis (garde base + idempotence).
+- File EOI campagne horodatée (rang, séquence), anti-doublon par empreinte de
+  contact, sans acompte, sans droit, sans réservation.
+- Vitrine opt-in société (slug) + lot, prix opt-in séparé, projection liste
+  blanche sans TF/client/UUID, 404 uniforme (`/vitrine/[slug]`,
+  `/api/vitrine/[slug]`).
+- Brouillons WhatsApp réservés au consentement finalité WHATSAPP : aucun
+  envoi, aucun lien wa.me, `provider`/`sent_at` structurellement nuls.
+- Correctifs audit : purge récursive des secrets imbriqués à l'export
+  (access_id, fingerprint, google_sub…), fraîcheur du PV à la terminaison et
+  `recordPv` interdit sur checklist terminée, bornes `listDelivery`,
+  idempotence création SAV et import confirmé + en-tête client
+  `Idempotency-Key`.
+- UI minimale fonctionnelle : onglet Commercial (préférences), dialogues P3,
+  section fiche lot/dossier. RLS FORCE, FK composites, row_version, audit,
+  grants `scripts/database.ts` complétés.
+- Correctif schéma/sauvegarde : `scripts/guards.ts`, `scripts/checks.ts` et
+  la sauvegarde/restauration couvrent désormais les 49 tables (013 à 016
+  incluses, politiques et déclencheurs vérifiés, règlements append-only sans
+  droit UPDATE) ; grants fiscal/passkeys complétés dans
+  `scripts/database.ts`. Les tables 013-015 étaient absentes de ces listes
+  depuis 1.10-1.13 (sauvegarde incomplète, contrôle aveugle).
+- Aucune base de production, aucun secret, aucune vraie donnée, VEFA jamais
+  en dur ; ne remplace pas un notaire, un expert-comptable ni un conseil
+  juridique.
+
+## [1.13.0] — Accessibilité, i18n, exercice souple (2026-12-26)
+
+- Socle i18n FR/EN/AR typé : shell traduit, sélecteur de langue, direction RTL, portail acquéreur EN ajouté, formats Intl MAD/date.
+- WCAG : lien d'évitement, aria-current, navigation étiquetée, contrastes focus/avertissement corrigés, cibles 40 px, prefers-reduced-motion, erreur toast en alerte sans disparition automatique. AA complet non certifié sans lecteur d'écran.
+- Performance : Workspace, Dialogs, Preferences et palette en chargement différé ; encaissé par dossier agrégé en SQL.
+- Exercice souple migration 015 : création sans chevauchement, clôture référence totaux + SHA-256, réouverture motivée, export comptable par exercice, aucun blocage d'écriture.
+- Passkeys en cible : tables identifiants/défis, drapeau fermé par défaut, TOTP conservé, activation après recette HTTPS réelle.
+- Montée actions GitHub Node 24 préparée dans docs/GITHUB.md, workflows non touchés faute de permission Workflows.
+- Aucune base de production, aucun secret, aucune vraie donnée.
+
 ## [1.12.0] — Branchements autonomie (2026-12-26)
 
 - Simulation d'import branchée avant contrôle signé : erreurs et doublons ligne par ligne, zéro écriture.

@@ -9,9 +9,13 @@ import { parseImportMatrix, parseUnits } from '@/lib/server/files'
 import { inspectStock } from '@/lib/server/stock-check'
 import { simulateUnitImport } from '@/lib/import-export'
 import { mode } from '@/lib/server/mode'
+import { withIdempotencyKeyContext } from '@/lib/server/vefa'
 
+// En-tête Idempotency-Key du client transmis à l'import confirmé
+// (correctif audit 1.14.0) : relance identique rejouée sans doublon.
 export async function POST(req: NextRequest) {
-  return route(req, async (p) => {
+  return withIdempotencyKeyContext(req.headers.get('idempotency-key') ?? undefined, () =>
+    route(req, async (p) => {
     await scoped(p, async (_, u) => allow(u.role, 'JURIDIQUE'))
     const form = await req.formData()
     const file = form.get('file') as File
@@ -67,5 +71,6 @@ export async function POST(req: NextRequest) {
     return scoped(p, (tx, a) =>
       inspectStock(tx, a, rows, confirmation === null ? null : String(confirmation), digest),
     )
-  })
+    }),
+  )
 }

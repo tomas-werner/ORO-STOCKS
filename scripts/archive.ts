@@ -3,7 +3,7 @@ import { lstat, mkdtemp, readFile, realpath, writeFile, readdir } from 'node:fs/
 import { join, relative, isAbsolute } from 'node:path'
 import pg from 'pg'
 import { z } from 'zod'
-import { tables, lot2Tables, lot3Tables, lot4Tables, lot5Tables, type Table } from './guards'
+import { tables, lot2Tables, lot3Tables, lot4Tables, lot5Tables, laterTables, type Table } from './guards'
 import { checkDatabase } from './checks'
 import { remote, pdfHash } from '../lib/server/documents'
 
@@ -41,7 +41,8 @@ const manifest = z.object({
         (lot2Tables as readonly string[]).includes(t) ||
         (lot3Tables as readonly string[]).includes(t) ||
         (lot4Tables as readonly string[]).includes(t) ||
-        (lot5Tables as readonly string[]).includes(t)
+        (lot5Tables as readonly string[]).includes(t) ||
+        (laterTables as readonly string[]).includes(t)
           ? z.number().int().nonnegative().optional()
           : z.number().int().nonnegative(),
       ]),
@@ -92,7 +93,13 @@ export async function readRows(c: pg.Client, table: Table, tenant: string) {
   const where = table === 'tenants' ? 'id' : 'tenant_id'
   const select = `select to_jsonb(t)::text as line from public.${table} t where ${where}=$1`
   if (table !== 'saved_views')
-    return (await c.query(select + ' order by id', [tenant])).rows.map((r) => String(r.line))
+    // File EOI : ordre de file préservé à la restauration (queue_seq est une
+    // identité régénérée, l'ordre d'insertion doit suivre le rang).
+    return (
+      await c.query(select + (table === 'eoi_entries' ? ' order by queue_seq' : ' order by id'), [
+        tenant,
+      ])
+    ).rows.map((r) => String(r.line))
   const lines: string[] = []
   try {
     for (const user of (

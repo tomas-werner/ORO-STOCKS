@@ -44,7 +44,16 @@ const TABLES = [
   ['delivery_checklists', schema.deliveryChecklists],
   ['delivery_checklist_items', schema.deliveryChecklistItems],
   ['sav_cases', schema.savCases],
+  ['fiscal_years', schema.fiscalYears],
   ['users', schema.users],
+  ['agencies', schema.agencies],
+  ['agency_allocations', schema.agencyAllocations],
+  ['deal_agency_attributions', schema.dealAgencyAttributions],
+  ['agency_commission_settlements', schema.agencyCommissionSettlements],
+  ['launch_campaigns', schema.launchCampaigns],
+  ['eoi_entries', schema.eoiEntries],
+  ['showcase_units', schema.showcaseUnits],
+  ['whatsapp_drafts', schema.whatsappDrafts],
 ] as const
 
 const LIMIT = 100_000

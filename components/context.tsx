@@ -2,6 +2,7 @@
 import React, { createContext, useContext } from 'react'
 import type { Data } from '../lib/server/read'
 import type { Row, Page, Grid, dataRows } from '../lib/model'
+import type { Locale } from '../lib/i18n'
 export type Dialog = { kind: string; row?: Row; id?: string; entity?: string }
 export type Store = {
   failure?: string
@@ -22,6 +23,8 @@ export type Store = {
   pdf: (id: string, download?: boolean) => Promise<void>
   filter: string
   setFilter: (s: string) => void
+  locale: Locale
+  setLocale: (locale: Locale) => void
   hidden: string[]
   setHidden: (value: string[]) => void
 }

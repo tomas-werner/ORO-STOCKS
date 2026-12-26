@@ -4,6 +4,7 @@ import { projects, units, logs } from '../../db/schema'
 import { allow, check, asCents } from '../shared'
 import type { Tx, Actor } from './db'
 import { parseUnits, importUnits } from './files'
+import { withIdempotency } from './vefa'
 type Batch = Awaited<ReturnType<typeof parseUnits>>
 export async function inspectStock(
   tx: Tx,
@@ -70,18 +71,28 @@ export async function inspectStock(
     'Contrôle expiré ou données modifiées. Recommencez le contrôle.',
     409,
   )
-  const result = await importUnits(tx, user, rows)
-  await tx
-    .insert(logs)
-    .values({
-      tenant_id: user.tenant_id,
-      actor_id: user.id,
-      entity: 'units',
-      record_id: p.id,
-      action: 'IMPORT',
-      details: { ...summary, sha256: digest, label: p.name },
-    })
-  return result
+  // Idempotence import (correctif audit 1.14.0) : la clé d'en-tête client
+  // rejoue le résultat sans réimporter ; même clé + autre fichier/projet =
+  // 409. Sans clé, le contrôle signé et l'anti-doublon lots restent seuls.
+  return withIdempotency(
+    tx,
+    user,
+    'units.import',
+    undefined,
+    { project_id: p.id, sha256: digest, count: rows.length },
+    async () => {
+      const result = await importUnits(tx, user, rows)
+      await tx.insert(logs).values({
+        tenant_id: user.tenant_id,
+        actor_id: user.id,
+        entity: 'units',
+        record_id: p.id,
+        action: 'IMPORT',
+        details: { ...summary, sha256: digest, label: p.name },
+      })
+      return result
+    },
+  )
 }
 
 export function summarizeStock(rows: Batch, mother: string) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
   businessSettings,
   deals,
@@ -29,6 +29,7 @@ import {
   type SavStatus,
 } from '../delivery'
 import type { Actor, Tx } from './db'
+import { withIdempotency } from './vefa'
 
 // Lot P2-C — lecture/écriture serveur minimale checklist dossier +
 // livraison / SAV léger. Non encore branché dans lib/server/actions.ts
@@ -143,8 +144,11 @@ async function checklistOf(tx: Tx, tenant_id: string, checklist_id: string) {
   return { checklist, items }
 }
 
+// Bornes de lecture (correctif audit 1.14.0) : listes plafonnées et points
+// chargés seulement pour les checklists retenues, jamais toute la société.
+export const DELIVERY_LIMITS = { checklists: 200, items: 5000, savCases: 200 } as const
 export async function listDelivery(tx: Tx, tenant_id: string, deal_id?: string) {
-  const checklists = await tx
+  const checklistRows = await tx
     .select()
     .from(deliveryChecklists)
     .where(
@@ -153,14 +157,25 @@ export async function listDelivery(tx: Tx, tenant_id: string, deal_id?: string) 
         : eq(deliveryChecklists.tenant_id, tenant_id),
     )
     .orderBy(desc(deliveryChecklists.created_at))
+    .limit(DELIVERY_LIMITS.checklists + 1)
+  const checklists = checklistRows.slice(0, DELIVERY_LIMITS.checklists)
   const items = checklists.length
     ? await tx
         .select()
         .from(deliveryChecklistItems)
-        .where(eq(deliveryChecklistItems.tenant_id, tenant_id))
+        .where(
+          and(
+            eq(deliveryChecklistItems.tenant_id, tenant_id),
+            inArray(
+              deliveryChecklistItems.checklist_id,
+              checklists.map((c) => c.id),
+            ),
+          ),
+        )
         .orderBy(asc(deliveryChecklistItems.sort_order))
+        .limit(DELIVERY_LIMITS.items)
     : []
-  const sav = await tx
+  const savRows = await tx
     .select()
     .from(savCases)
     .where(
@@ -169,12 +184,17 @@ export async function listDelivery(tx: Tx, tenant_id: string, deal_id?: string) 
         : eq(savCases.tenant_id, tenant_id),
     )
     .orderBy(desc(savCases.created_at))
+    .limit(DELIVERY_LIMITS.savCases + 1)
   return {
     checklists: checklists.map((checklist) => {
       const own = items.filter((i) => i.checklist_id === checklist.id)
       return { ...checklist, items: own, progress: checklistProgress(own) }
     }),
-    savCases: sav,
+    savCases: savRows.slice(0, DELIVERY_LIMITS.savCases),
+    truncated: {
+      checklists: checklistRows.length > DELIVERY_LIMITS.checklists,
+      savCases: savRows.length > DELIVERY_LIMITS.savCases,
+    },
   }
 }
 
@@ -344,6 +364,15 @@ export async function transitionChecklist(
     const blockers = completionBlockers(checklist, items, {
       pvRequired: settings.delivery_pv_required,
     })
+    // Fraîcheur du PV (correctif audit 1.14.0) : si un PV est enregistré,
+    // son empreinte doit correspondre à l'état actuel des étapes ; un point
+    // modifié après l'enregistrement rend le PV périmé et bloque la
+    // terminaison jusqu'à réenregistrement du PV.
+    if (checklist.pv_sha256_hash) {
+      const verification = await verifyPv(tx, actor.tenant_id, checklist.id)
+      if (!verification.matches)
+        blockers.push('PV périmé : les étapes ont changé depuis son enregistrement, réenregistrer le PV avant de terminer')
+    }
     check(!blockers.length, 'Checklist non terminable : ' + blockers.join(' ; '), 409)
   }
   const now = new Date().toISOString()
@@ -380,7 +409,13 @@ export async function recordPv(
 ) {
   allow(actor.role, 'COMMERCIAL', 'JURIDIQUE', 'DAF')
   const { checklist, items } = await checklistOf(tx, actor.tenant_id, input.checklist_id)
-  check(checklist.status !== 'CANCELLED', 'Checklist annulée : PV impossible', 409)
+  // Correctif audit 1.14.0 : pas de PV sur checklist terminée (l'empreinte
+  // figée à la terminaison ne se réécrit pas) ; réouvrir d'abord, tracé.
+  check(
+    checklist.status === 'OPEN' || checklist.status === 'IN_PROGRESS',
+    'Checklist terminée ou annulée : PV impossible, réouvrir avant de réenregistrer le PV',
+    409,
+  )
   const pv_reference = text(input.pv_reference, 'Référence du PV', 1, 120)
   const pv_signed_at = day(input.pv_signed_at, 'Date du PV')
   check(pv_signed_at, 'Date du PV requise', 422)
@@ -433,7 +468,7 @@ export async function verifyPv(tx: Tx, tenant_id: string, checklist_id: string) 
   }
 }
 
-export async function createSavCase(
+async function createSavCaseOnce(
   tx: Tx,
   actor: Actor,
   input: {
@@ -496,6 +531,19 @@ export async function createSavCase(
     })
     .returning()
   return sav
+}
+
+// Idempotence SAV (correctif audit 1.14.0) : clé d'en-tête client rejouée
+// sans doublon, même clé + contenu différent = 409, comme l'échéancier.
+export async function createSavCase(
+  tx: Tx,
+  actor: Actor,
+  input: Parameters<typeof createSavCaseOnce>[2],
+) {
+  return withIdempotency(tx, actor, 'sav.create', undefined, { ...input }, async () => {
+    const sav = await createSavCaseOnce(tx, actor, input)
+    return { id: sav.id }
+  })
 }
 
 export async function transitionSavCase(
