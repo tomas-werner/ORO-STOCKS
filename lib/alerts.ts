@@ -14,6 +14,7 @@ export type AlertCategory =
   | 'TITLE'
   | 'VEFA'
   | 'RECOVERY'
+  | 'ANOMALY'
 export type InternalAlert = {
   id: string
   category: AlertCategory
@@ -99,4 +100,5 @@ export function internalAlerts(input: {
 export const alertCategoryLabel: Record<AlertCategory, string> = {
   FUND_CALL: 'Appels de fonds', CHEQUE: 'Chèques impayés / échéances', OPTION: 'Options expirantes',
   NOTARY: 'Relances notaire', TITLE: 'TF en retard', VEFA: 'VEFA', RECOVERY: 'Recouvrement',
+  ANOMALY: 'Anomalies stock',
 }

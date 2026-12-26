@@ -16,11 +16,12 @@ import {
 import { useApp, initials } from './context'
 import { can, label, money, dateFR } from '../lib/shared'
 import { stat, totals, type Row } from '../lib/model'
+import { stockFlow, recoveryReport, cashForecast } from '../lib/reporting'
 export const stepsFor = (days: number) => [
-  { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: '#535647', bg: '#efeee7' },
-  { key: 'waiting', title: 'Non reçus', icon: Clock3, color: '#8a641c', bg: '#faf1d8' },
-  { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: '#104c32', bg: '#e2f1e7' },
-  { key: 'late', title: 'Retards > ' + days + ' j', icon: AlarmClock, color: '#d64d50', bg: '#feeaeb' },
+  { key: 'pending', title: 'En cours de signature', icon: FilePenLine, color: 'var(--text-secondary)', bg: 'var(--surface-muted)' },
+  { key: 'waiting', title: 'Non reçus', icon: Clock3, color: 'var(--warning)', bg: 'var(--warning-soft)' },
+  { key: 'received', title: 'Reçus / Expédiés', icon: FileCheck2, color: 'var(--success)', bg: 'var(--success-soft)' },
+  { key: 'late', title: 'Retards > ' + days + ' j', icon: AlarmClock, color: 'var(--danger)', bg: 'var(--danger-soft)' },
 ]
 const segments = [
   ['AVAILABLE', 'Disponibles', '#104c32'],
@@ -153,7 +154,7 @@ export default function Home() {
           <div className="stockSummary">
             <div className="stock-ring">
               <svg viewBox="0 0 170 170" role="img" aria-label="Répartition par statut">
-                <circle cx="85" cy="85" r="70" fill="none" stroke="#f4f1ea" strokeWidth="19" />
+                <circle cx="85" cy="85" r="70" fill="none" style={{ stroke: 'var(--bg)' }} strokeWidth="19" />
                 {parts.map((p) =>
                   p.qty ? (
                     <circle
@@ -250,6 +251,24 @@ export default function Home() {
         </section>
       </div>
       {can(role, 'DAF') && <Financial short />}
+      {can(role, 'DAF', 'COMPTABLE') && (() => {
+        const flow = stockFlow(data)
+        const rec = recoveryReport(data)
+        const fc = cashForecast(data, 6)
+        return (
+          <section className="panel attention">
+            <div className="panelTop"><h2>Reporting écoulement, recouvrement, trésorerie</h2></div>
+            <p className="notice">{fc.assumptions} Sans date : {fc.undated_cents ? money(fc.undated_cents / 100) : 'nd'}.</p>
+            <div className="priority">
+              {flow.map((f) => (
+                <div key={f.project}><strong>{f.project}</strong><small> {f.total} lots · disponibles {f.available} · réservés {f.reserved} · compromis {f.compromis} · vendus {f.sold} · absorption {f.absorption_pct ?? 'nd'} %</small></div>
+              ))}
+              <div><strong>Recouvrement</strong><small> appelé {money(rec.called_cents / 100)} · encaissé {money(rec.collected_cents / 100)} · reste {money(rec.remaining_cents / 100)} · échu {money(rec.overdue_cents / 100)} · taux {rec.collection_pct ?? 'nd'} %</small></div>
+              <div><strong>Trésorerie prévisionnelle</strong><small> {fc.months.map((m) => m.month + ' : ' + money(m.expected_cents / 100)).join(' · ')}</small></div>
+            </div>
+          </section>
+        )
+      })()}
       {data.alertCenter.length > 0 && (
         <section className="panel attention">
           <div className="panelTop">

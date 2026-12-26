@@ -2,7 +2,9 @@
 
 [Structure, opérations et décisions de livraison](docs/LIVRAISON.md)
 
-Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version 1.9.0 (lot 8, branche `oro-stocks-lot8` ; 1.8.0 fusionnée dans `main`) ajoute le centre d'alertes interne unifié sans envoi externe, les exports comptables par période CSV/XLSX et le nettoyage des orphelins encadré, après le TOTP branché, l'annulation encadrée d'une résiliation et le séquestre tracé de la 1.8.0, le tout paramétrable par société. Avant toute migration sur une base existante : sauvegarde vérifiée, puis `npm run db:migrate` (voir docs/SAUVEGARDE.md et docs/PRODUCTION.md).
+Gestion multi-société des lots, dossiers notariés et encaissements pour la promotion immobilière au Maroc. La version **1.9.0 (lot 8) est fusionnée dans `main`** (comme la 1.8.0 avant elle) : centre d'alertes interne unifié sans envoi externe, exports comptables par période CSV/XLSX et nettoyage des orphelins encadré, après le TOTP branché, l'annulation encadrée d'une résiliation et le séquestre tracé de la 1.8.0, le tout paramétrable par société. La branche `oro-stocks-1.10.0-p1` porte la 1.10.0 P1 (idempotence, concurrence, anomalies, Ctrl+K, thème sombre), à fusionner après CI verte. Avant toute donnée réelle : clore le [gate exploitation](docs/GATE-EXPLOITATION.md). Avant toute migration sur une base existante : sauvegarde vérifiée, puis `npm run db:migrate` (voir docs/SAUVEGARDE.md et docs/PRODUCTION.md).
+
+Documents maîtres : [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md), [REQUIREMENTS.md](REQUIREMENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATA_MODEL.md](DATA_MODEL.md), [DECISIONS.md](DECISIONS.md), [ROADMAP.md](ROADMAP.md), [BACKLOG.md](BACKLOG.md), [CHANGELOG.md](CHANGELOG.md), [TEST_REPORT.md](TEST_REPORT.md), [DEPLOYMENT.md](DEPLOYMENT.md), [USER_GUIDE.md](USER_GUIDE.md).
 
 Consulter le [guide de l’équipe](docs/EQUIPE.md). La présentation autonome est générée dans `.local/visite/domaine.html` avec `npm run build:preview`. Le site partagé expose le chemin `/domaine.html` après déploiement. La recette Linux durable sauvegarde automatiquement au démarrage puis toutes les 24 heures.
 
@@ -67,10 +69,14 @@ Les [règles d’import](docs/EXPLOITATION.md) précisent les formats acceptés.
 | `public/modele-lots-valide.csv` | Modèle de production pour un projet et un seul TF mère |
 | `public/modele-lots.csv` | Exemples fictifs réservés à la recette locale |
 | `.github/workflows/controle.yml` | Vérifications proposées à chaque push ou pull request |
+| `.github/workflows/gitleaks.yml` | Scan secrets Gitleaks à chaque push ou pull request |
+| `design/`, `contracts/`, `integrations/` | Contrats de couche documentaires, sans déplacement de code |
 | `licences/` | Mentions des composants adaptés et des polices intégrées |
 
 ## Documentation
 
+- [Gate exploitation avant données réelles](docs/GATE-EXPLOITATION.md)
+- [Point d'entrée documentation spécialisée](docs/README.md)
 - [Réutilisation des projets GitHub et versions contrôlées](docs/GITHUB.md)
 - [Déploiement sur un serveur Next.js avec Neon, validation des appareils et Cloudinary](docs/DEPLOIEMENT.md)
 - [API, habilitations, règles métier et limites](docs/EXPLOITATION.md)

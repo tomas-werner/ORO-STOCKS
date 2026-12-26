@@ -13,10 +13,18 @@ domaine ; en cas de divergence, ce fichier et le code font foi.
 - Sauvegarde et restauration : [SAUVEGARDE.md](SAUVEGARDE.md)
 - Recette : [RECETTE.md](RECETTE.md), journal [verification.txt](verification.txt)
 - GitHub et licences tierces : [GITHUB.md](GITHUB.md)
+- Gate avant données réelles : [GATE-EXPLOITATION.md](GATE-EXPLOITATION.md)
+- Documents maîtres à la racine : `../PROJECT_CONTEXT.md`,
+  `../REQUIREMENTS.md`, `../ARCHITECTURE.md`, `../DATA_MODEL.md`,
+  `../DECISIONS.md`, `../ROADMAP.md`, `../BACKLOG.md`, `../CHANGELOG.md`,
+  `../TEST_REPORT.md`, `../DEPLOYMENT.md`, `../USER_GUIDE.md`
 
 ## Feuille de route vers la production
 
-Branche `oro-stocks-production` fusionnée dans `main` en 1.8.0 sur décision du propriétaire (étiquette `v1.0.10` sur l'ancien `main`). Lot 8 en 1.9.0 sur branche `oro-stocks-lot8`.
+Versions 1.8.0 et 1.9.0 (lot 8) fusionnées dans `main` sur décision du
+propriétaire (étiquette `v1.0.10` sur l'ancien `main`). Branche
+`oro-stocks-1.10.0-p1` en cours pour la 1.10.0, non livrée. Gate
+exploitation à clore avant données réelles : voir GATE-EXPLOITATION.md.
 
 - [x] Lot 1 fiabilité : corrections encadrées prix/surface lot, prix/acquéreur
       dossier, montant paiement, avec rôle, motif et trace d'audit avant/après ;

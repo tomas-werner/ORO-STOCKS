@@ -19,6 +19,9 @@ const id = () => uuid().primaryKey().defaultRandom(),
   time = () => timestamp({ withTimezone: true, mode: 'string' }),
   creation = () => time().notNull().defaultNow()
 const base = () => ({ id: id(), tenant_id: u() }),
+  // Verrouillage optimiste (migration 013) : incrémenté par déclencheur base,
+  // jamais par le client ; l'écriture conditionne WHERE row_version = lu.
+  rowVersion = () => bigint({ mode: 'number' }).notNull().default(1),
   custom = () => jsonb().$type<Record<string, string | boolean | number>>().notNull().default({})
 export const tenants = pgTable('tenants', { id: id(), name: t() })
 export const users = pgTable('users', {
@@ -67,6 +70,7 @@ export const units = pgTable('units', {
   status: t().default('AVAILABLE'),
   mortgage_status: t().default('FREE'),
   custom_data: custom(),
+  row_version: rowVersion(),
 })
 export const clients = pgTable('clients', {
   ...base(),
@@ -101,6 +105,7 @@ export const deals = pgTable('deals', {
   penalty_retained: money().default('0'),
   created_at: creation(),
   custom_data: custom(),
+  row_version: rowVersion(),
 })
 export const acts = pgTable('notary_acts', {
   ...base(),
@@ -194,6 +199,21 @@ export const businessSettings = pgTable('business_settings', {
   option_alert_days: integer().notNull().default(3),
   accounting_export_label: t().default('Journal comptable ORO-STOCKS'),
   orphan_cleanup_enabled: boolean().notNull().default(true),
+  reminder_enabled: boolean().notNull().default(true),
+  reminder_cadence_days: t().default('0,7,15,30'),
+  // Checklist dossier + livraison / SAV (migration 014) : paramètres
+  // société ; modèle d'étapes vide = modèle de départ de lib/delivery.ts.
+  delivery_enabled: boolean().notNull().default(true),
+  delivery_pv_required: boolean().notNull().default(false),
+  sav_default_due_days: integer().notNull().default(14),
+  delivery_dossier_template: jsonb()
+    .$type<{ key: string; label: string; required: boolean }[]>()
+    .notNull()
+    .default([]),
+  delivery_handover_template: jsonb()
+    .$type<{ key: string; label: string; required: boolean }[]>()
+    .notNull()
+    .default([]),
   updated_at: creation(),
   updated_by: uuid(),
 })
@@ -212,6 +232,7 @@ export const reservationOptions = pgTable('reservation_options', {
   created_by: uuid(),
   created_at: creation(),
   updated_at: creation(),
+  row_version: rowVersion(),
 })
 export const waitlistEntries = pgTable('waitlist_entries', {
   ...base(),
@@ -328,6 +349,7 @@ export const dealInstallments = pgTable('deal_installments', {
   created_by: uuid(),
   created_at: creation(),
   updated_at: creation(),
+  row_version: rowVersion(),
 })
 export const fundCalls = pgTable('fund_calls', {
   ...base(),
@@ -343,6 +365,7 @@ export const fundCalls = pgTable('fund_calls', {
   cancelled_by: uuid(),
   issued_by: uuid(),
   created_at: creation(),
+  row_version: rowVersion(),
 })
 export const prenotations = pgTable('prenotations', {
   ...base(),
@@ -502,4 +525,81 @@ export const privacyConsents = pgTable('privacy_consents', {
   note: text(),
   recorded_by: uuid(),
   created_at: creation(),
+})
+
+// Clés d'idempotence (migration 013) : (tenant, opération, clé) unique,
+// empreinte du contenu, résultat rejoué à la relance identique.
+export const idempotencyKeys = pgTable('idempotency_keys', {
+  ...base(),
+  operation: t(),
+  idempotency_key: t(),
+  payload_hash: t(),
+  status: t().default('IN_PROGRESS'),
+  result: jsonb().$type<Record<string, unknown>>(),
+  actor_id: uuid(),
+  created_at: creation(),
+  updated_at: creation(),
+  expires_at: time()
+    .notNull()
+    .default(sql`now() + interval '30 days'`),
+})
+
+// Checklist dossier + livraison / SAV léger (migration 014) : étapes
+// paramétrables par société, PV tracé par empreinte SHA-256, cas SAV
+// rattachés au dossier (réserve ou demande portail). RLS forcée, audit et
+// row_version en base ; transitions gardées par ps_delivery_guard.
+export const deliveryChecklists = pgTable('delivery_checklists', {
+  ...base(),
+  deal_id: u(),
+  kind: t(),
+  title: t(),
+  status: t().default('OPEN'),
+  due_at: date(),
+  pv_reference: text(),
+  pv_signed_at: date(),
+  pv_sha256_hash: text(),
+  completed_at: time(),
+  completed_by: uuid(),
+  cancelled_at: time(),
+  cancel_reason: text(),
+  body: text(),
+  created_by: uuid(),
+  created_at: creation(),
+  updated_at: creation(),
+  row_version: rowVersion(),
+})
+export const deliveryChecklistItems = pgTable('delivery_checklist_items', {
+  ...base(),
+  checklist_id: u(),
+  sort_order: integer().notNull(),
+  item_key: t(),
+  label: t(),
+  is_required: boolean().notNull().default(true),
+  status: t().default('PENDING'),
+  due_at: date(),
+  body: text(),
+  done_at: time(),
+  done_by: uuid(),
+  created_at: creation(),
+  updated_at: creation(),
+  row_version: rowVersion(),
+})
+export const savCases = pgTable('sav_cases', {
+  ...base(),
+  deal_id: u(),
+  checklist_item_id: uuid(),
+  portal_request_id: uuid(),
+  title: t(),
+  body: t(),
+  priority: t().default('NORMAL'),
+  status: t().default('OPEN'),
+  due_at: date(),
+  resolved_at: time(),
+  resolved_by: uuid(),
+  closed_at: time(),
+  cancel_reason: text(),
+  created_by: uuid(),
+  created_at: creation(),
+  updated_at: creation(),
+  row_version: rowVersion(),
 })

@@ -45,6 +45,7 @@ import { cinEncryptionConfigured } from './privacy'
 import { totpEncryptionConfigured } from './totp'
 import { SNAPSHOT_LIMITS, snapshotPagination } from '../production'
 import { internalAlerts } from '../alerts'
+import { fundCallReminders, stockAnomalies } from './vefa'
 export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: string }[]) {
   const { role, tenant_id: t, id } = user,
     finance = can(role, 'DAF', 'COMPTABLE'),
@@ -582,6 +583,24 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     dealLabel: (id) => { const d = dealLabel.get(id); return d ? '· ' + d.lot_code + ' · ' + d.client : '' },
     unitLabel: (id) => unitById.get(id)?.lot_code || '',
   }).map((a) => ({ ...a, acked: ackedAlerts.has(a.id) }))
+  // P1 1.10.0 — anomalies stock et relances d'appels dues, lecture seule,
+  // aucun envoi externe. Réservé finance/admin comme les appels de fonds.
+  const anomalies = finance || admin ? await stockAnomalies(tx) : []
+  const reminders = finance || admin ? await fundCallReminders(tx, t) : []
+  for (const a of anomalies)
+    alertCenter.unshift({
+      id: 'anomaly:' + a.kind + ':' + (a.unit_id || a.deal_id || a.lot_code || ''),
+      category: 'ANOMALY', kind: a.kind,
+      severity: a.severity === 'danger' ? 'danger' : 'warning',
+      message: `Anomalie stock ${a.kind}${a.lot_code ? ' · lot ' + a.lot_code : ''} — à vérifier avant toute nouvelle promesse sur ce lot.`,
+      due_at: null, deal_id: a.deal_id, unit_id: a.unit_id,
+      action: a.deal_id
+        ? { kind: 'deal', target: a.deal_id, label: 'Ouvrir le dossier' }
+        : a.unit_id
+          ? { kind: 'unit', target: a.unit_id, label: 'Ouvrir le lot' }
+          : { kind: 'settings', target: 'alerts', label: 'Centre d’alertes' },
+      acked: ackedAlerts.has('anomaly:' + a.kind + ':' + (a.unit_id || a.deal_id || a.lot_code || '')),
+    })
   return {
     user: {
       ...user,
@@ -655,6 +674,8 @@ export async function snapshot(tx: Tx, user: Actor, orgs: { name: string; id: st
     privacyJournal,
     alertCenter,
     alertJournal,
+    stockAnomalies: anomalies,
+    fundCallReminders: reminders,
     pagination: snapshotPagination({
       units: unitList.length,
       deals: dealList.length,
