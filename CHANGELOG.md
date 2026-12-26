@@ -3,6 +3,13 @@
 Format inspiré de Keep a Changelog. Dates : livraison dans `main` quand
 connue, sinon lot. Le détail fonctionnel par lot est dans `docs/README.md`.
 
+## [1.12.0] — Branchements autonomie (2026-12-26)
+
+- Simulation d'import branchée avant contrôle signé : erreurs et doublons ligne par ligne, zéro écriture.
+- Export complet anti-lock-in branché en ZIP société, DAF/ADMIN, journalisé, secrets retirés, livraison/SAV inclus.
+- Actions et UI dossier checklist/livraison/SAV branchées : création, points, transitions row_version, PV SHA-256, paramètres société.
+- Aucune base de production, aucun secret, aucune vraie donnée.
+
 ## [1.11.0] — P2 autonomie (branche, 2026-12-26)
 
 - Simulation d'import reconstructeur ligne par ligne zéro écriture, export complet anti-lock-in manifeste + CSV secrets retirés (branchement route/UI restant).

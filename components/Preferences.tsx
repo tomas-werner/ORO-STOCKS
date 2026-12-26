@@ -772,6 +772,14 @@ export default function Preferences() {
               exigence de PV et modèles d’étapes sont des paramètres de votre société ; les
               modèles ci-dessous sont les modèles de départ, remplaçables par les vôtres.
             </p>
+            <section>
+              <h3>Paramètres et encours</h3>
+              <div className="listline"><strong>Activation</strong><span>{data.deliverySettings.delivery_enabled ? 'Activée' : 'Désactivée'} · PV {data.deliverySettings.delivery_pv_required ? 'obligatoire' : 'optionnel'} · délai SAV {data.deliverySettings.sav_default_due_days} jour(s)</span></div>
+              <div className="listline"><strong>Checklists actives</strong><span>{data.delivery.checklists.filter((c) => ['OPEN','IN_PROGRESS'].includes(c.status)).length} / {data.delivery.checklists.length}</span></div>
+              <div className="listline"><strong>Cas SAV ouverts</strong><span>{data.delivery.savCases.filter((c) => ['OPEN','IN_PROGRESS'].includes(c.status)).length} / {data.delivery.savCases.length}</span></div>
+              {!preview && can(data.user.role, 'DAF') && <button className="btn primary" onClick={() => open('deliverySettings')}>Modifier les paramètres</button>}
+              <p className="notice">Créez et traitez les checklists et cas SAV depuis la fiche de chaque dossier.</p>
+            </section>
             {(['DOSSIER', 'LIVRAISON'] as const).map((kind) => (
               <section key={kind}>
                 <h3>{deliveryKindLabel[kind]} — modèle de départ</h3>
@@ -1025,6 +1033,19 @@ export default function Preferences() {
           <>
             <p>{ACCOUNTING_NOTICE}</p>
             <p className="notice">Journaux par période : ventes, encaissements, TVA sur encaissements, séquestres (entrées et déblocages). Libellé société : « {data.settings.accounting_export_label} » (Paramètres → Règles de vente). Export journalisé, rôles DAF/COMPTABLE/ADMIN.</p>
+            <section>
+              <h3>Export complet anti-lock-in</h3>
+              <p className="notice">Manifeste JSON + un CSV par entité de votre société, dans un ZIP lisible sans ORO-STOCKS. Secrets, jetons et CIN en clair exclus ; export journalisé, rôles DAF/ADMIN.</p>
+              {!preview && can(data.user.role, 'DAF') && (
+                <button className="btn primary" onClick={async () => {
+                  try {
+                    const blob = await (await send('export', { kind: 'full' })).blob()
+                    downloadBlob(blob, 'ORO-STOCKS-export-complet.zip')
+                    notify('Export complet généré et journalisé')
+                  } catch (err) { notify((err as Error).message, true) }
+                }}>Télécharger l’export complet ZIP</button>
+              )}
+            </section>
             {!preview && can(data.user.role, 'DAF', 'COMPTABLE') ? (
               <form onSubmit={async (e) => {
                 e.preventDefault()

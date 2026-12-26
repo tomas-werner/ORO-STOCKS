@@ -52,7 +52,7 @@ async function workbookBytes(b: Buffer) {
   }
   return archive.generateAsync({ type: 'arraybuffer' })
 }
-export async function parseUnits(file: File, project: string, strict = mode() === 'device') {
+export async function parseImportMatrix(file: File, strict = mode() === 'device') {
   check(
     file instanceof File && file.size > 0 && file.size <= 5000000,
     'Sélectionnez un fichier CSV ou XLSX de 5 Mo au maximum',
@@ -109,6 +109,10 @@ export async function parseUnits(file: File, project: string, strict = mode() ==
     })
   }
   check(rows.length >= 2 && rows.length <= 2001, 'Entre 1 et 2 000 lots par import')
+  return { rows, numericIds, strict }
+}
+export async function parseUnits(file: File, project: string, strict = mode() === 'device') {
+  const { rows, numericIds } = await parseImportMatrix(file, strict)
   const alias: Record<string, string> = {
     lot: 'lot_code',
     type: 'kind',

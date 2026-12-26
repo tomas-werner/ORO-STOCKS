@@ -483,7 +483,8 @@ export const EXPORT_ENTITIES = [
   'deal_installments', 'fund_calls', 'prenotations', 'bank_remittances',
   'cheques', 'unit_titles', 'title_events', 'document_templates',
   'generated_documents', 'portal_access', 'portal_requests',
-  'privacy_consents', 'users',
+  'privacy_consents', 'delivery_checklists', 'delivery_checklist_items',
+  'sav_cases', 'users',
 ] as const
 
 // Jamais exportés, même si l'appelant les fournit : secrets, jetons,
@@ -492,7 +493,7 @@ export const EXPORT_ENTITIES = [
 // pas un secret. La CIN ne sort que masquée (cin_masked), jamais cin_last2.
 const SENSITIVE_KEY =
   /(password|passwd|secret|token|cipher|credential|private_key|totp|cin_last2|cin_iv|cin_tag|cin_key|payload_hash|_hash$)/i
-const isSensitiveKey = (key: string) => key !== 'sha256_hash' && SENSITIVE_KEY.test(key)
+const isSensitiveKey = (key: string) => key !== 'sha256_hash' && key !== 'pv_sha256_hash' && SENSITIVE_KEY.test(key)
 
 export type ExportFile = { name: string; contentType: string; content: string }
 export type ExportManifest = {
